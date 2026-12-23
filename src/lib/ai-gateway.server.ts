@@ -1,9 +1,11 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createMistral } from "@ai-sdk/mistral";
+import { createGroq } from "@ai-sdk/groq";
 
 export function getAiApiKey(): string | undefined {
   return (
+    process.env["GROQ_API_KEY"] ||
     process.env["MISTRAL_API_KEY"] ||
     process.env["GEMINI_API_KEY"] ||
     process.env["GOOGLE_API_KEY"] ||
@@ -14,7 +16,10 @@ export function getAiApiKey(): string | undefined {
   );
 }
 
-export function getAiModelName(defaultModel = "mistral-medium-latest"): string {
+export function getAiModelName(defaultModel = "openai/gpt-oss-120b"): string {
+  if (process.env["GROQ_API_KEY"]) {
+    return process.env["GROQ_MODEL"] || process.env["AI_MODEL"] || "openai/gpt-oss-120b";
+  }
   if (process.env["MISTRAL_API_KEY"]) {
     return process.env["MISTRAL_MODEL"] || process.env["AI_MODEL"] || "mistral-medium-latest";
   }
@@ -34,6 +39,9 @@ export function getResearchModelName(): string {
   if (process.env["RESEARCH_MODEL"]) {
     return process.env["RESEARCH_MODEL"];
   }
+  if (process.env["GROQ_API_KEY"]) {
+    return process.env["GROQ_RESEARCH_MODEL"] || process.env["GROQ_MODEL"] || "openai/gpt-oss-120b";
+  }
   if (process.env["MISTRAL_API_KEY"]) {
     return process.env["MISTRAL_RESEARCH_MODEL"] || process.env["MISTRAL_MODEL"] || "mistral-medium-latest";
   }
@@ -43,7 +51,7 @@ export function getResearchModelName(): string {
   if (process.env["OPENAI_API_KEY"] && !process.env["OPENROUTER_API_KEY"]) {
     return process.env["OPENAI_RESEARCH_MODEL"] || "gpt-4o-mini";
   }
-  return "mistral-medium-latest";
+  return "openai/gpt-oss-120b";
 }
 
 /**
@@ -87,11 +95,21 @@ export function createAiGatewayProvider(apiKey?: string) {
   const key = apiKey || getAiApiKey();
   if (!key) {
     throw new Error(
-      "No AI API key configured. Please set MISTRAL_API_KEY, GEMINI_API_KEY, OPENAI_API_KEY, OPENROUTER_API_KEY, or AI_GATEWAY_API_KEY in your .env file.",
+      "No AI API key configured. Please set GROQ_API_KEY, MISTRAL_API_KEY, GEMINI_API_KEY, OPENAI_API_KEY, OPENROUTER_API_KEY, or AI_GATEWAY_API_KEY in your .env file.",
     );
   }
 
-  // 1. Mistral AI
+  // 1. Groq
+  if (
+    (process.env["GROQ_API_KEY"] && (!apiKey || key === process.env["GROQ_API_KEY"])) ||
+    key.startsWith("gsk_")
+  ) {
+    return createGroq({
+      apiKey: key,
+    });
+  }
+
+  // 2. Mistral AI
   if (
     (process.env["MISTRAL_API_KEY"] && (!apiKey || key === process.env["MISTRAL_API_KEY"])) ||
     key.startsWith("mstrl_")
@@ -101,7 +119,7 @@ export function createAiGatewayProvider(apiKey?: string) {
     });
   }
 
-  // 2. Gemini / Google AI
+  // 3. Gemini / Google AI
   if (
     process.env["GEMINI_API_KEY"] ||
     process.env["GOOGLE_API_KEY"] ||
