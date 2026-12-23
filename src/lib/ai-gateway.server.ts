@@ -1,8 +1,10 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
+import { createMistral } from "@ai-sdk/mistral";
 
 export function getAiApiKey(): string | undefined {
   return (
+    process.env["MISTRAL_API_KEY"] ||
     process.env["GEMINI_API_KEY"] ||
     process.env["GOOGLE_API_KEY"] ||
     process.env["OPENAI_API_KEY"] ||
@@ -12,7 +14,10 @@ export function getAiApiKey(): string | undefined {
   );
 }
 
-export function getAiModelName(defaultModel = "google/gemini-3.8-flash"): string {
+export function getAiModelName(defaultModel = "mistral-medium-latest"): string {
+  if (process.env["MISTRAL_API_KEY"]) {
+    return process.env["MISTRAL_MODEL"] || process.env["AI_MODEL"] || "mistral-medium-latest";
+  }
   if (process.env["GEMINI_API_KEY"] || process.env["GOOGLE_API_KEY"]) {
     return process.env["GEMINI_MODEL"] || process.env["AI_MODEL"] || "gemini-3.8-flash";
   }
@@ -29,13 +34,16 @@ export function getResearchModelName(): string {
   if (process.env["RESEARCH_MODEL"]) {
     return process.env["RESEARCH_MODEL"];
   }
+  if (process.env["MISTRAL_API_KEY"]) {
+    return process.env["MISTRAL_RESEARCH_MODEL"] || process.env["MISTRAL_MODEL"] || "mistral-medium-latest";
+  }
   if (process.env["GEMINI_API_KEY"] || process.env["GOOGLE_API_KEY"]) {
     return process.env["GEMINI_RESEARCH_MODEL"] || "gemini-3.8-flash";
   }
   if (process.env["OPENAI_API_KEY"] && !process.env["OPENROUTER_API_KEY"]) {
     return process.env["OPENAI_RESEARCH_MODEL"] || "gpt-4o-mini";
   }
-  return "gemini-3.8-flash";
+  return "mistral-medium-latest";
 }
 
 /**
@@ -79,11 +87,21 @@ export function createAiGatewayProvider(apiKey?: string) {
   const key = apiKey || getAiApiKey();
   if (!key) {
     throw new Error(
-      "No AI API key configured. Please set GEMINI_API_KEY, OPENAI_API_KEY, OPENROUTER_API_KEY, or AI_GATEWAY_API_KEY in your .env file.",
+      "No AI API key configured. Please set MISTRAL_API_KEY, GEMINI_API_KEY, OPENAI_API_KEY, OPENROUTER_API_KEY, or AI_GATEWAY_API_KEY in your .env file.",
     );
   }
 
-  // 1. Gemini / Google AI
+  // 1. Mistral AI
+  if (
+    (process.env["MISTRAL_API_KEY"] && (!apiKey || key === process.env["MISTRAL_API_KEY"])) ||
+    key.startsWith("mstrl_")
+  ) {
+    return createMistral({
+      apiKey: key,
+    });
+  }
+
+  // 2. Gemini / Google AI
   if (
     process.env["GEMINI_API_KEY"] ||
     process.env["GOOGLE_API_KEY"] ||

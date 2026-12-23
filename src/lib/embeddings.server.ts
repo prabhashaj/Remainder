@@ -2,6 +2,14 @@ import { embedMany, embed } from "ai";
 import { createAiGatewayProvider } from "./ai-gateway.server";
 import { log } from "./logger.server";
 
+function isMistralActive(): boolean {
+  return Boolean(process.env["MISTRAL_API_KEY"]);
+}
+
+function isGeminiActive(): boolean {
+  return !isMistralActive() && Boolean(process.env["GEMINI_API_KEY"] || process.env["GOOGLE_API_KEY"]);
+}
+
 /**
  * Returns the correct embedding model name and provider for the active AI provider.
  * Mirrors the same env-var priority as getAiModelName() / createAiGatewayProvider().
@@ -9,22 +17,27 @@ import { log } from "./logger.server";
 function getEmbeddingModel() {
   const provider = createAiGatewayProvider();
 
-  // 1. Gemini / Google AI
-  if (process.env["GEMINI_API_KEY"] || process.env["GOOGLE_API_KEY"]) {
+  // 1. Mistral AI (mistral-embed outputs 1024 dimensions, matching pgvector schema)
+  if (isMistralActive()) {
+    return provider.textEmbeddingModel("mistral-embed");
+  }
+
+  // 2. Gemini / Google AI
+  if (isGeminiActive()) {
     return provider.textEmbeddingModel("gemini-embedding-001");
   }
 
-  // 2. OpenAI (direct, not OpenRouter)
+  // 3. OpenAI (direct, not OpenRouter)
   if (process.env["OPENAI_API_KEY"] && !process.env["OPENROUTER_API_KEY"]) {
     return provider.textEmbeddingModel("text-embedding-3-small");
   }
 
-  // 3. OpenRouter
+  // 4. OpenRouter
   if (process.env["OPENROUTER_API_KEY"]) {
     return provider.textEmbeddingModel("text-embedding-3-small");
   }
 
-  // 4. Custom AI Gateway or Lovable — best-effort OpenAI-compatible embedding
+  // 5. Custom AI Gateway or Lovable — best-effort OpenAI-compatible embedding
   if (process.env["AI_GATEWAY_BASE_URL"] || process.env["LOVABLE_API_KEY"]) {
     log("warn", "embedding_provider_fallback", {
       note: "Using text-embedding-3-small as fallback — verify your gateway supports OpenAI embedding API",
@@ -32,7 +45,7 @@ function getEmbeddingModel() {
     return provider.textEmbeddingModel("text-embedding-3-small");
   }
 
-  // 5. Default OpenAI fallback
+  // 6. Default OpenAI fallback
   return provider.textEmbeddingModel("text-embedding-3-small");
 }
 
@@ -40,10 +53,7 @@ export async function generateEmbeddings(texts: string[]): Promise<number[][]> {
   if (texts.length === 0) return [];
 
   const model = getEmbeddingModel();
-  const providerOptions =
-    process.env["GEMINI_API_KEY"] || process.env["GOOGLE_API_KEY"]
-      ? { google: { outputDimensionality: 1024 } }
-      : undefined;
+  const providerOptions = isGeminiActive() ? { google: { outputDimensionality: 1024 } } : undefined;
 
   try {
     const { embeddings } = await embedMany({
@@ -55,13 +65,15 @@ export async function generateEmbeddings(texts: string[]): Promise<number[][]> {
   } catch (err) {
     log("error", "generate_embeddings_failed", {
       error: err instanceof Error ? err.message : String(err),
-      provider: process.env["GEMINI_API_KEY"] || process.env["GOOGLE_API_KEY"]
-        ? "gemini"
-        : process.env["OPENAI_API_KEY"]
-          ? "openai"
-          : process.env["OPENROUTER_API_KEY"]
-            ? "openrouter"
-            : "unknown",
+      provider: isMistralActive()
+        ? "mistral"
+        : isGeminiActive()
+          ? "gemini"
+          : process.env["OPENAI_API_KEY"]
+            ? "openai"
+            : process.env["OPENROUTER_API_KEY"]
+              ? "openrouter"
+              : "unknown",
     });
     throw new Error("Embedding generation failed");
   }
@@ -71,10 +83,7 @@ export async function generateEmbedding(text: string): Promise<number[]> {
   if (!text.trim()) return [];
 
   const model = getEmbeddingModel();
-  const providerOptions =
-    process.env["GEMINI_API_KEY"] || process.env["GOOGLE_API_KEY"]
-      ? { google: { outputDimensionality: 1024 } }
-      : undefined;
+  const providerOptions = isGeminiActive() ? { google: { outputDimensionality: 1024 } } : undefined;
 
   try {
     const { embedding } = await embed({

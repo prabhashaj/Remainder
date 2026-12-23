@@ -176,7 +176,8 @@ export async function classifyQueryRouting(params: {
     .toLowerCase()
     .replace("pro", "flash")
     .replace(/^gpt-4o$/, "gpt-4o-mini")
-    .replace(/claude-3(?:-5)?-(?:opus|sonnet).*/, "claude-3-5-haiku-latest");
+    .replace(/claude-3(?:-5)?-(?:opus|sonnet).*/, "claude-3-5-haiku-latest")
+    .replace(/^(?:mistral|magistral)-(?:large|medium).*/, "mistral-small-latest");
   const model = gateway(fastModelName);
 
   let prompt = `QUERY: "${query}"`;
