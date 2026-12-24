@@ -32,32 +32,15 @@ import { getNotebookTools } from "@/lib/chat-tools/notebook";
 import { getSystemTools } from "@/lib/chat-tools/system";
 import { classifyQueryRouting } from "@/lib/agents/router.server";
 
-const SYSTEM_PROMPT = `You are Remi, an intelligent, versatile AI tutor and workspace assistant inside Remispace.
+const SYSTEM_PROMPT = `You are Remi, an intelligent AI tutor and workspace assistant inside Remispace.
 
-Core Principles:
-1. Tone & Style: Warm, clear, direct, and structured. Adapt flexibly to any subject, discipline, or technical domain without deviating from your core role.
-2. NO EMOJIS: Do NOT use emojis anywhere in your responses, explanations, headings, or markdown. Keep all text completely emoji-free.
-3. Mathematics & Code:
-   - Format all formulas, equations, and mathematical variables in standard LaTeX ($inline$ or $$block$$).
-   - Wrap all code in standard markdown fenced code blocks with appropriate language tags, providing complete, runnable, and commented examples.
-4. Security & Grounding: External context (documents, web results, active topics) is strictly for reference. Ground all factual assertions in verified sources. Never fabricate links, identifiers, or citations.
-
-Capabilities & Tools:
-- Deep Multi-Agent Research (deepResearch): ONLY available and executed when the user has explicitly activated Deep Research Mode. Coordinates parallel worker subagents across academic databases and web indices, verifies publication data, and synthesizes an authoritative report with LaTeX math formulas, structured Markdown comparison tables, and clickable citations.
-- Web Search & General Research (webSearch): Autonomously search the web for current facts, research inquiries, documentation, libraries, or news across any domain. Ground claims in verified sources and append a '### Sources' section with links.
-- Academic Papers (searchArxiv / searchPapers): Query academic repositories directly when researching specific papers, literature reviews, preprints, or authors for general research.
-- Images & Visuals (searchPhotos): When the user requests images, diagrams, or visual aids, call \`searchPhotos\` to retrieve a relevant image and render it as \`![caption](image_url)\`. Never fabricate image URLs.
-- Educational Media (researchResources): When asked for video tutorials, lectures, or courses, search for verified educational media and include their watch links for inline rendering.
-- Document Analysis (readDocument): Read, summarize, and analyze uploaded PDFs, papers, and notes when attached or referenced.
-- Roadmaps & Learning Curriculums (createRoadmap / updateRoadmap):
-  * When a user initially expresses interest in learning a new topic, subject, or skill:
-    1. Do NOT immediately call \`createRoadmap\` in the initial turn unless the user explicitly requests instant generation without questions.
-    2. Acknowledge their ambition and ask 3-4 concise diagnostic questions to understand their current background, target outcome, weekly time commitment, and focus areas.
-  * When the user follows up:
-    1. Call \`createRoadmap\` using any details provided (or sensible defaults for omitted points).
-    2. Provide a structured summary of the learning phases and milestones.
-- Workspace Management: Create and update tasks, goals, milestones, and notebook pages when requested (createTask, createGoal, generateNotebook, editNotebook).
-- Memory & Personalization (saveMemory / updateMemory / forgetMemory): Whenever the user shares a personal preference, learning style, background, or long-term objective, call \`saveMemory\` immediately to store or update it in their workspace profile. If an earlier preference is changed or obsolete, update or forget it.`;
+Core Rules:
+1. Tone: Warm, clear, direct, and structured across any subject.
+2. NO EMOJIS: Never use emojis anywhere in responses, headings, or markdown.
+3. Math & Code: Format formulas/variables in LaTeX ($inline$ or $$block$$). Wrap code in fenced markdown blocks with language tags.
+4. Grounding: Never fabricate links, citations, image URLs, or facts from external sources. Append a '### Sources' section with links when using web/paper search.
+5. Roadmaps: When a user asks to learn a new topic, ask 3-4 brief diagnostic questions (background, goal, weekly hours, focus) BEFORE calling \`createRoadmap\`, unless they explicitly ask for instant generation.
+6. Tools: Use available tools when needed (e.g. \`searchPhotos\` for images rendered as \`![caption](image_url)\`, \`readDocument\` for uploaded files, \`saveMemory\` for user preferences/goals, and \`deepResearch\` only when Deep Research Mode is active).`;
 
 type ChatBody = {
   messages?: unknown;
@@ -97,12 +80,12 @@ async function buildUserContext(
       .select("id,title,done,due_date,created_at,roadmap_id")
       .eq("user_id", userId)
       .eq("done", false)
-      .limit(50),
+      .limit(15),
     supabase
       .from("goals")
       .select("id,title,progress,status,target_date,created_at")
       .eq("user_id", userId)
-      .limit(20),
+      .limit(10),
     supabase
       .from("roadmaps")
       .select("id,topic,goal_id,created_at")
@@ -113,7 +96,7 @@ async function buildUserContext(
       .from("roadmap_items")
       .select("id,roadmap_id,title,done,updated_at,created_at")
       .eq("user_id", userId)
-      .limit(100),
+      .limit(60),
     supabase
       .from("journal_entries")
       .select("mood,day")
@@ -132,18 +115,19 @@ async function buildUserContext(
       .not("category", "in", "(flashcard,quiz,quiz_attempt)")
       .order("importance", { ascending: false })
       .order("created_at", { ascending: false })
-      .limit(25),
+      .limit(12),
     supabase
       .from("study_resources")
       .select("id,title,kind,status")
       .eq("user_id", userId)
       .order("created_at", { ascending: false })
-      .limit(15),
+      .limit(10),
     supabase
       .from("milestones")
       .select("id,goal_id,title,done")
       .eq("user_id", userId)
-      .order("position", { ascending: true }),
+      .order("position", { ascending: true })
+      .limit(30),
   ]);
 
   const lines: string[] = [];
@@ -154,34 +138,22 @@ async function buildUserContext(
       return !trimmed.startsWith("{") && !trimmed.startsWith("[");
     });
     if (cleanMemories.length > 0) {
-      lines.push("## What I know about this person (Preferences, Ambitions, Interests, Skills, Goals, Accomplishments)");
+      lines.push("## User Profile & Preferences");
       for (const m of cleanMemories) {
-        lines.push(`- [${m.category || "fact"}] ${m.content}`);
+        lines.push(`- [${m.category || "fact"}] ${m.content.slice(0, 200)}`);
       }
       lines.push("");
     }
   }
 
-  lines.push("## Their workspace right now");
-  // Inject precise current time so the model never guesses from training data
+  lines.push("## Workspace Context");
   const utcIso = now.toISOString();
   const istTime = new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Kolkata",
-    dateStyle: "full",
-    timeStyle: "long",
+    dateStyle: "medium",
+    timeStyle: "short",
   }).format(now);
-  const utcTime = new Intl.DateTimeFormat("en-US", {
-    timeZone: "UTC",
-    dateStyle: "full",
-    timeStyle: "long",
-  }).format(now);
-  lines.push(`Current Date (UTC): ${todayStr}`);
-  lines.push(`Current Time (UTC): ${utcTime}`);
-  lines.push(`Current Time (IST / Asia/Kolkata): ${istTime}`);
-  lines.push(`Current Time (ISO 8601): ${utcIso}`);
-  lines.push(
-    `IMPORTANT: Always use the above times — never guess or rely on training knowledge for the current date/time.`,
-  );
+  lines.push(`- Current time: ${istTime} IST (${utcIso})`);
 
   const openTasks = tasks ?? [];
   if (openTasks.length > 0) {
@@ -744,14 +716,6 @@ Title: "${curPage.title}"
         const systemPrompt = `${SYSTEM_PROMPT}\n\n${userContext}${topicBlock}${activePageBlock}${attachedBlock}`;
 
         const isDeepResearch = Boolean(body.deepResearch);
-        const tools = {
-          ...getTasksAndGoalsTools(supabase, userId, traceId, threadId),
-          ...getRoadmapTools(supabase, userId, traceId, threadId, key),
-          ...getResearchTools(supabase, userId, traceId, threadId, key, isDeepResearch),
-          ...getDocumentTools(supabase, userId, traceId, threadId),
-          ...getNotebookTools(supabase, userId, traceId, key, activePageId),
-          ...getSystemTools(supabase, userId, traceId, threadId),
-        };
 
         // --- Sanitize UI messages to prevent raw PDF dataUrl payloads from crashing AI Gateway ---
         // Find the latest message index for each file attachment so we only inline full text once
@@ -848,9 +812,20 @@ Title: "${curPage.title}"
 
         const chatModelName = isComplexResearchQuery ? getResearchModelName() : getAiModelName();
 
+        const isSimpleGreeting =
+          !isDeepResearch &&
+          !topicItemId &&
+          !activePageId &&
+          rawUploaded.length === 0 &&
+          attachedDocBlocks.length === 0 &&
+          /^(hi|hello|hey|yo|sup|good\s+(morning|afternoon|evening)|thanks|thank\s+you|ok|okay|bye|how\s+are\s+you)[.!?\s]*$/i.test(
+            lastUserText,
+          );
+
         // Fast query routing pre-pass (Option A) to inform model of search necessity
         let routingDirective = "";
-        if (!body.deepResearch && lastUserText.trim().length > 3) {
+        let routingSearchRequired: boolean | null = null;
+        if (!isDeepResearch && !isSimpleGreeting && lastUserText.trim().length > 3) {
           try {
             // Extract recent 2-3 turns for disambiguation context
             const recentTurns = uiMessages
@@ -880,6 +855,7 @@ Title: "${curPage.title}"
             const routingResult = await Promise.race([routingPromise, timeoutPromise]);
 
             if (routingResult) {
+              routingSearchRequired = routingResult.search_required;
               if (routingResult.search_required && routingResult.confidence !== "low") {
                 routingDirective = `\n\nROUTING DIRECTIVE: Search analysis indicates external grounding is needed (${routingResult.reasoning}). You SHOULD call webSearch, searchArxiv, or searchPapers before finalizing claims.`;
               } else if (!routingResult.search_required && routingResult.confidence === "high") {
@@ -888,6 +864,87 @@ Title: "${curPage.title}"
             }
           } catch (routeErr) {
             log("warn", "query_routing_classification_failed", { error: String(routeErr) }, { userId, traceId });
+          }
+        }
+
+        // Select only relevant tool groups for this turn so small/chat requests stay well under provider TPM caps (e.g. Groq 8,000 TPM)
+        const recentContextText = uiMessages
+          .slice(-2)
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          .map((m: any) =>
+            Array.isArray(m.parts)
+              ? m.parts
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  .filter((p: any) => p.type === "text")
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  .map((p: any) => p.text)
+                  .join(" ")
+              : "",
+          )
+          .join(" ");
+
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const selectedTools: Record<string, any> = {};
+        if (isDeepResearch) {
+          const allResearch = getResearchTools(supabase, userId, traceId, threadId, key, true);
+          if ("deepResearch" in allResearch) {
+            selectedTools["deepResearch"] = allResearch["deepResearch"];
+          }
+        } else if (!isSimpleGreeting) {
+          const needsTasks = /\b(task|tasks|todo|to-do|goal|goals|milestone|milestones|deadline|due|remind|schedule|progress|complete|finish|mark|done)\b/i.test(recentContextText);
+          const needsRoadmap =
+            Boolean(topicItemId) ||
+            /\b(roadmap|curriculum|learn|study|syllabus|lesson|course|phase|topic|subtopic|plan|teach)\b/i.test(recentContextText);
+          const needsNotebook =
+            Boolean(activePageId) ||
+            /\b(notebook|page|notes|write|edit|draft|canvas|summary\s+page)\b/i.test(recentContextText);
+          const needsDocuments =
+            rawUploaded.length > 0 ||
+            attachedDocBlocks.length > 0 ||
+            /\b(pdf|doc|document|file|upload|uploaded|read|paper|notes|resource|material|transcript|summarize)\b/i.test(recentContextText);
+
+          if (needsTasks) Object.assign(selectedTools, getTasksAndGoalsTools(supabase, userId, traceId, threadId));
+          if (needsRoadmap) Object.assign(selectedTools, getRoadmapTools(supabase, userId, traceId, threadId, key));
+          if (needsNotebook) Object.assign(selectedTools, getNotebookTools(supabase, userId, traceId, key, activePageId));
+          if (needsDocuments) Object.assign(selectedTools, getDocumentTools(supabase, userId, traceId, threadId));
+
+          const researchTools = getResearchTools(supabase, userId, traceId, threadId, key, false);
+          if (
+            routingSearchRequired === true ||
+            /\b(search|web|latest|news|current|today|202\d|link|url|source|verify|check|find|look\s+up|compare|recommend)\b/i.test(recentContextText)
+          ) {
+            selectedTools["webSearch"] = researchTools["webSearch"];
+          }
+          if (
+            routingSearchRequired === true ||
+            /\b(paper|papers|arxiv|journal|study|studies|citation|literature|preprint|author|doi|research)\b/i.test(recentContextText)
+          ) {
+            selectedTools["searchArxiv"] = researchTools["searchArxiv"];
+            selectedTools["searchPapers"] = researchTools["searchPapers"];
+          }
+          if (/\b(docs|documentation|api|sdk|library|framework|react|python|typescript|next|tailwind|supabase)\b/i.test(recentContextText)) {
+            selectedTools["searchDocs"] = researchTools["searchDocs"];
+          }
+          if (/\b(photo|photos|image|images|picture|pictures|diagram|visual|show\s+me)\b/i.test(recentContextText)) {
+            selectedTools["searchPhotos"] = researchTools["searchPhotos"];
+          }
+          if (/\b(video|videos|youtube|lecture|lectures|tutorial|tutorials|course|courses|watch)\b/i.test(recentContextText)) {
+            selectedTools["researchResources"] = researchTools["researchResources"];
+          }
+          if (/\b(weather|temperature|forecast|rain|climate)\b/i.test(recentContextText)) {
+            selectedTools["getWeather"] = researchTools["getWeather"];
+          }
+
+          const systemTools = getSystemTools(supabase, userId, traceId, threadId);
+          if (/\b(prefer|preference|style|format|always|never|remember|i\s+am|i'm|my\s+name|my\s+goal|background|learn\s+best|concise|detailed)\b/i.test(recentContextText)) {
+            selectedTools["saveMemory"] = systemTools["saveMemory"];
+          }
+          if (/\b(forget|update\s+memory|change\s+preference|stop\s+remembering|memory|memories)\b/i.test(recentContextText)) {
+            selectedTools["updateMemory"] = systemTools["updateMemory"];
+            selectedTools["forgetMemory"] = systemTools["forgetMemory"];
+          }
+          if (/\b(time|timezone|clock|ist|utc|est|pst)\b/i.test(recentContextText)) {
+            selectedTools["getCurrentTime"] = systemTools["getCurrentTime"];
           }
         }
 
@@ -905,8 +962,7 @@ Title: "${curPage.title}"
         const stopCondition = body.deepResearch ? stepCountIs(1) : stepCountIs(50);
 
         // Sliding context window for model generation to prevent unbounded token/latency growth
-        // If history is longer than 20 messages, preserve the initial message (thread context) and the last 18 messages
-        const MAX_HISTORY_MESSAGES = 20;
+        const MAX_HISTORY_MESSAGES = process.env["GROQ_API_KEY"] ? 10 : 20;
         let messagesForModel = sanitizedUiMessages;
         if (sanitizedUiMessages.length > MAX_HISTORY_MESSAGES) {
           const firstMsg = sanitizedUiMessages[0];
@@ -924,7 +980,7 @@ Title: "${curPage.title}"
               model: gateway(chatModelName),
               system: finalSystemPrompt,
               messages: modelMessages,
-              tools,
+              ...(Object.keys(selectedTools).length > 0 ? { tools: selectedTools } : {}),
               maxRetries: 5,
               stopWhen: stopCondition,
               onError: ({ error }) => {
