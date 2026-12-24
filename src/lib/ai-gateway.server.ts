@@ -121,10 +121,12 @@ export function createAiGatewayProvider(apiKey?: string) {
 
   // 3. Gemini / Google AI
   if (
-    process.env["GEMINI_API_KEY"] ||
-    process.env["GOOGLE_API_KEY"] ||
-    key === process.env["GEMINI_API_KEY"] ||
-    key === process.env["GOOGLE_API_KEY"]
+    ((process.env["GEMINI_API_KEY"] || process.env["GOOGLE_API_KEY"]) &&
+      (!apiKey ||
+        key === process.env["GEMINI_API_KEY"] ||
+        key === process.env["GOOGLE_API_KEY"])) ||
+    key.startsWith("AIza") ||
+    key.startsWith("AQ.")
   ) {
     return createGoogleGenerativeAI({
       apiKey: key,
