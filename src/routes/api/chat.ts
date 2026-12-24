@@ -291,27 +291,109 @@ export const Route = createFileRoute("/api/chat")({
           { userId, traceId },
         );
 
+        const key = getAiApiKey();
+        if (!key)
+          return new Response(
+            "Missing AI API Key (please set GROQ_API_KEY, MISTRAL_API_KEY, GEMINI_API_KEY, OPENAI_API_KEY, or OPENROUTER_API_KEY)",
+            { status: 500 },
+          );
+
+        const isDeepResearch = Boolean(body.deepResearch);
+        const topicItemId = typeof body.topicItemId === "string" ? body.topicItemId : null;
+        const activePageId = typeof body.activePageId === "string" ? body.activePageId : null;
+        const rawAttachments = Array.isArray(body.attachments) ? body.attachments : [];
+        const rawUploaded = Array.isArray(body.uploadedDocuments) ? body.uploadedDocuments : [];
+
+        const lastUserMsg = uiMessages.filter((m) => m.role === "user").at(-1);
+        const lastUserText =
+          lastUserMsg?.parts
+            ?.filter((p): p is { type: "text"; text: string } => p.type === "text")
+            .map((p) => p.text)
+            .join(" ")
+            .trim() ?? "";
+
+        const isSimpleGreeting =
+          !isDeepResearch &&
+          !topicItemId &&
+          !activePageId &&
+          rawUploaded.length === 0 &&
+          rawAttachments.length === 0 &&
+          /^(hi|hello|hey|yo|sup|good\s+(morning|afternoon|evening)|thanks|thank\s+you|ok|okay|bye|how\s+are\s+you)[.!?\s]*$/i.test(
+            lastUserText,
+          );
+
+        const isObviousWorkspaceAction =
+          /\b(roadmap|curriculum|create\s+a?\s*task|create\s+a?\s*goal|notebook|flashcard)\b/i.test(lastUserText);
+
+        const recentTurnsForRouting =
+          !isDeepResearch && !isSimpleGreeting && !isObviousWorkspaceAction && lastUserText.trim().length > 3
+            ? uiMessages
+                .slice(-4)
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                .map((m: any) => {
+                  const txt =
+                    m.parts
+                      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                      ?.filter((p: any) => p.type === "text")
+                      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                      .map((p: any) => p.text)
+                      .join(" ") ?? "";
+                  return `${m.role}: ${txt.slice(0, 300)}`;
+                })
+                .join("\n")
+            : null;
+
+        // Start independent DB lookups and routing in parallel with rate/usage checks
+        const userContextPromise = getOrBuildUserContext(supabase, userId);
+        const topicItemPromise = topicItemId
+          ? supabase
+              .from("roadmap_items")
+              .select("title, detail, phase, content, roadmap_id, parent_id")
+              .eq("id", topicItemId)
+              .maybeSingle()
+          : Promise.resolve({ data: null });
+        const activePagePromise = activePageId
+          ? supabase.from("pages").select("id, title").eq("id", activePageId).maybeSingle()
+          : Promise.resolve({ data: null });
+        const threadLookupPromise = supabase
+          .from("chat_threads")
+          .select("id")
+          .eq("id", threadId)
+          .eq("user_id", userId)
+          .maybeSingle();
+        const routingPromise =
+          recentTurnsForRouting !== null
+            ? Promise.race([
+                classifyQueryRouting({
+                  query: lastUserText,
+                  apiKey: key,
+                  conversationContext: recentTurnsForRouting,
+                  traceId,
+                }).catch((routeErr) => {
+                  log("warn", "query_routing_classification_failed", { error: String(routeErr) }, { userId, traceId });
+                  return null;
+                }),
+                new Promise<null>((resolve) => setTimeout(() => resolve(null), 700)),
+              ])
+            : Promise.resolve(null);
+
         let limits: Awaited<ReturnType<typeof getRemainingLimitsServer>>;
+        let threadLookup: Awaited<typeof threadLookupPromise>;
         try {
-          const [, , fetchedLimits] = await Promise.all([
+          const [, , fetchedLimits, fetchedThread] = await Promise.all([
             checkPlanUsage(supabase, userId, "api_chat"),
             checkRateLimit(supabase, userId, "api_chat", 50, 60),
             getRemainingLimitsServer(supabase, userId),
+            threadLookupPromise,
           ]);
           limits = fetchedLimits;
+          threadLookup = fetchedThread;
         } catch (error) {
           return handleRateLimitError(error, 60);
         }
 
         let activeThreadId = threadId;
-        const { data: thread } = await supabase
-          .from("chat_threads")
-          .select("id")
-          .eq("id", activeThreadId)
-          .eq("user_id", userId)
-          .maybeSingle();
-
-        if (!thread) {
+        if (!threadLookup.data) {
           // The client may hold a thread id that no longer exists (cleared data,
           // new device, or foreign key). Recreate it or fallback smoothly.
           const { data: created, error: threadError } = await supabase
@@ -343,13 +425,6 @@ export const Route = createFileRoute("/api/chat")({
           }
         }
 
-        const key = getAiApiKey();
-        if (!key)
-          return new Response(
-            "Missing AI API Key (please set GROQ_API_KEY, MISTRAL_API_KEY, GEMINI_API_KEY, OPENAI_API_KEY, or OPENROUTER_API_KEY)",
-            { status: 500 },
-          );
-
         const last = uiMessages[uiMessages.length - 1];
         if (last && last.role === "user") {
           // Non-blocking fire-and-forget user message persistence
@@ -373,18 +448,9 @@ export const Route = createFileRoute("/api/chat")({
             });
         }
 
-        const lastUserMsg = uiMessages.filter((m) => m.role === "user").at(-1);
-        const lastUserText =
-          lastUserMsg?.parts
-            ?.filter((p): p is { type: "text"; text: string } => p.type === "text")
-            .map((p) => p.text)
-            .join(" ")
-            .trim() ?? "";
-
         // --- 1. Persist chat attachments as study_resources BEFORE building user context ---
         const attachedTextMap: Record<string, string> = {};
         const attachedDocBlocks: string[] = [];
-        const rawAttachments = Array.isArray(body.attachments) ? body.attachments : [];
         for (const att of rawAttachments) {
           try {
             if (typeof att.dataUrl !== "string" || typeof att.filename !== "string") continue;
@@ -636,7 +702,6 @@ export const Route = createFileRoute("/api/chat")({
         }
 
         // --- 2. Handle uploadedDocuments references (pre-uploaded directly to Supabase Storage) ---
-        const rawUploaded = Array.isArray(body.uploadedDocuments) ? body.uploadedDocuments : [];
         for (const ref of rawUploaded) {
           if (typeof ref.resourceId !== "string" || typeof ref.filename !== "string") continue;
 
@@ -664,66 +729,10 @@ export const Route = createFileRoute("/api/chat")({
           }
         }
 
-        const isDeepResearch = Boolean(body.deepResearch);
-        const topicItemId = typeof body.topicItemId === "string" ? body.topicItemId : null;
-        const activePageId = typeof body.activePageId === "string" ? body.activePageId : null;
-
-        const isSimpleGreeting =
-          !isDeepResearch &&
-          !topicItemId &&
-          !activePageId &&
-          rawUploaded.length === 0 &&
-          attachedDocBlocks.length === 0 &&
-          /^(hi|hello|hey|yo|sup|good\s+(morning|afternoon|evening)|thanks|thank\s+you|ok|okay|bye|how\s+are\s+you)[.!?\s]*$/i.test(
-            lastUserText,
-          );
-
-        const recentTurnsForRouting =
-          !isDeepResearch && !isSimpleGreeting && lastUserText.trim().length > 3
-            ? uiMessages
-                .slice(-4)
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                .map((m: any) => {
-                  const txt =
-                    m.parts
-                      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                      ?.filter((p: any) => p.type === "text")
-                      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                      .map((p: any) => p.text)
-                      .join(" ") ?? "";
-                  return `${m.role}: ${txt.slice(0, 300)}`;
-                })
-                .join("\n")
-            : null;
-
-        const routingPromise =
-          recentTurnsForRouting !== null
-            ? Promise.race([
-                classifyQueryRouting({
-                  query: lastUserText,
-                  apiKey: key,
-                  conversationContext: recentTurnsForRouting,
-                  traceId,
-                }).catch((routeErr) => {
-                  log("warn", "query_routing_classification_failed", { error: String(routeErr) }, { userId, traceId });
-                  return null;
-                }),
-                new Promise<null>((resolve) => setTimeout(() => resolve(null), 900)),
-              ])
-            : Promise.resolve(null);
-
         const [userContext, topicItemRes, activePageRes, routingResult] = await Promise.all([
-          getOrBuildUserContext(supabase, userId),
-          topicItemId
-            ? supabase
-                .from("roadmap_items")
-                .select("title, detail, phase, content, roadmap_id, parent_id")
-                .eq("id", topicItemId)
-                .maybeSingle()
-            : Promise.resolve({ data: null }),
-          activePageId
-            ? supabase.from("pages").select("id, title").eq("id", activePageId).maybeSingle()
-            : Promise.resolve({ data: null }),
+          userContextPromise,
+          topicItemPromise,
+          activePagePromise,
           routingPromise,
         ]);
 
@@ -1005,7 +1014,7 @@ Title: "${curPage.title}"
               messages: modelMessages,
               ...(Object.keys(selectedTools).length > 0 ? { tools: selectedTools } : {}),
               ...(chatProviderOptions ? { providerOptions: chatProviderOptions } : {}),
-              maxRetries: 5,
+              maxRetries: 2,
               stopWhen: stopCondition,
               onError: ({ error }) => {
                 log("error", "stream_text_error", { error: String(error) }, { userId, traceId });

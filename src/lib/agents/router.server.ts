@@ -175,7 +175,7 @@ export async function classifyQueryRouting(params: {
   const fastModelName = baseModelName
     .toLowerCase()
     .replace("pro", "flash")
-    .replace(/^gemini-(?:3(?:\.\d)?|2\.5)-flash(?:-preview)?$/, "gemini-3.1-flash-lite-preview")
+    .replace(/^gemini-(?:3(?:\.\d)?|2\.5)-flash(?:-preview|-lite)?$/, "gemini-3.5-flash-lite")
     .replace(/^gpt-4o$/, "gpt-4o-mini")
     .replace(/claude-3(?:-5)?-(?:opus|sonnet).*/, "claude-3-5-haiku-latest")
     .replace(/^(?:mistral|magistral)-(?:large|medium).*/, "mistral-small-latest")
@@ -193,6 +193,7 @@ export async function classifyQueryRouting(params: {
     system: SYSTEM_PROMPT,
     prompt,
     schema: RoutingDecisionSchema,
+    maxRetries: 0,
     ...(providerOptions ? { providerOptions } : {}),
   });
 

@@ -24,7 +24,7 @@ export function getAiModelName(defaultModel = "openai/gpt-oss-120b"): string {
     return process.env["MISTRAL_MODEL"] || process.env["AI_MODEL"] || "mistral-medium-latest";
   }
   if (process.env["GEMINI_API_KEY"] || process.env["GOOGLE_API_KEY"]) {
-    return process.env["GEMINI_MODEL"] || process.env["AI_MODEL"] || "gemini-3-flash-preview";
+    return process.env["GEMINI_MODEL"] || process.env["AI_MODEL"] || "gemini-3.5-flash-lite";
   }
   if (process.env["OPENAI_API_KEY"] && !process.env["OPENROUTER_API_KEY"]) {
     return process.env["OPENAI_MODEL"] || "gpt-4o-mini";
@@ -71,8 +71,7 @@ export function getAiProviderOptions(
   }
 
   if (modelName.toLowerCase().startsWith("gemini-3")) {
-    const thinkingLevel =
-      mode === "fast" ? "minimal" : mode === "research" ? "medium" : "low";
+    const thinkingLevel = mode === "research" ? "low" : "minimal";
     return { google: { thinkingConfig: { thinkingLevel } } };
   }
 
