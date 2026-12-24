@@ -24,7 +24,7 @@ export function getAiModelName(defaultModel = "openai/gpt-oss-120b"): string {
     return process.env["MISTRAL_MODEL"] || process.env["AI_MODEL"] || "mistral-medium-latest";
   }
   if (process.env["GEMINI_API_KEY"] || process.env["GOOGLE_API_KEY"]) {
-    return process.env["GEMINI_MODEL"] || process.env["AI_MODEL"] || "gemini-3.8-flash";
+    return process.env["GEMINI_MODEL"] || process.env["AI_MODEL"] || "gemini-3-flash-preview";
   }
   if (process.env["OPENAI_API_KEY"] && !process.env["OPENROUTER_API_KEY"]) {
     return process.env["OPENAI_MODEL"] || "gpt-4o-mini";
@@ -46,12 +46,42 @@ export function getResearchModelName(): string {
     return process.env["MISTRAL_RESEARCH_MODEL"] || process.env["MISTRAL_MODEL"] || "mistral-medium-latest";
   }
   if (process.env["GEMINI_API_KEY"] || process.env["GOOGLE_API_KEY"]) {
-    return process.env["GEMINI_RESEARCH_MODEL"] || "gemini-3.8-flash";
+    return process.env["GEMINI_RESEARCH_MODEL"] || "gemini-3-flash-preview";
   }
   if (process.env["OPENAI_API_KEY"] && !process.env["OPENROUTER_API_KEY"]) {
     return process.env["OPENAI_RESEARCH_MODEL"] || "gpt-4o-mini";
   }
   return "openai/gpt-oss-120b";
+}
+
+/**
+ * Provider-specific options to prevent excessive hidden reasoning latency on Gemini 2.5/3 models.
+ */
+export function getAiProviderOptions(
+  modelName: string,
+  mode: "fast" | "standard" | "research" = "standard",
+) {
+  const isGoogleActive =
+    !process.env["GROQ_API_KEY"] &&
+    !process.env["MISTRAL_API_KEY"] &&
+    Boolean(process.env["GEMINI_API_KEY"] || process.env["GOOGLE_API_KEY"]);
+
+  if (!isGoogleActive || !modelName.toLowerCase().startsWith("gemini-")) {
+    return undefined;
+  }
+
+  if (modelName.toLowerCase().startsWith("gemini-3")) {
+    const thinkingLevel =
+      mode === "fast" ? "minimal" : mode === "research" ? "medium" : "low";
+    return { google: { thinkingConfig: { thinkingLevel } } };
+  }
+
+  if (modelName.toLowerCase().startsWith("gemini-2.5-flash")) {
+    const thinkingBudget = mode === "fast" ? 0 : mode === "research" ? 4096 : 1024;
+    return { google: { thinkingConfig: { thinkingBudget } } };
+  }
+
+  return undefined;
 }
 
 /**
@@ -69,16 +99,23 @@ export async function withAiRateLimitRetry<T>(
       return await fn();
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : String(err);
-      const isRateLimit =
-        errMsg.toLowerCase().includes("rate limit") ||
-        errMsg.toLowerCase().includes("429") ||
-        errMsg.toLowerCase().includes("quota") ||
-        errMsg.toLowerCase().includes("too many requests") ||
-        errMsg.toLowerCase().includes("resource_exhausted");
+      const lowerMsg = errMsg.toLowerCase();
+      const isRetryable =
+        lowerMsg.includes("rate limit") ||
+        lowerMsg.includes("429") ||
+        lowerMsg.includes("quota") ||
+        lowerMsg.includes("too many requests") ||
+        lowerMsg.includes("resource_exhausted") ||
+        lowerMsg.includes("503") ||
+        lowerMsg.includes("502") ||
+        lowerMsg.includes("504") ||
+        lowerMsg.includes("unavailable") ||
+        lowerMsg.includes("high demand") ||
+        lowerMsg.includes("overloaded");
 
-      if (isRateLimit && attempt < maxRetries) {
+      if (isRetryable && attempt < maxRetries) {
         console.warn(
-          `[AI Gateway] ${options.label ?? "Call"} hit rate limit (attempt ${attempt}/${maxRetries}). Waiting ${delayMs}ms before retry...`,
+          `[AI Gateway] ${options.label ?? "Call"} transient error (attempt ${attempt}/${maxRetries}). Waiting ${delayMs}ms before retry...`,
         );
         await new Promise((resolve) => setTimeout(resolve, delayMs));
         delayMs *= 2; // exponential backoff

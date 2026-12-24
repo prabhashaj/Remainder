@@ -1,7 +1,7 @@
 import { generateObject } from "ai";
 import { z } from "zod";
 
-import { createAiGatewayProvider, getAiModelName } from "@/lib/ai-gateway.server";
+import { createAiGatewayProvider, getAiModelName, getAiProviderOptions } from "@/lib/ai-gateway.server";
 
 export const RoutingDecisionSchema = z.object({
   search_required: z
@@ -175,6 +175,7 @@ export async function classifyQueryRouting(params: {
   const fastModelName = baseModelName
     .toLowerCase()
     .replace("pro", "flash")
+    .replace(/^gemini-(?:3(?:\.\d)?|2\.5)-flash(?:-preview)?$/, "gemini-3.1-flash-lite-preview")
     .replace(/^gpt-4o$/, "gpt-4o-mini")
     .replace(/claude-3(?:-5)?-(?:opus|sonnet).*/, "claude-3-5-haiku-latest")
     .replace(/^(?:mistral|magistral)-(?:large|medium).*/, "mistral-small-latest")
@@ -186,11 +187,13 @@ export async function classifyQueryRouting(params: {
     prompt = `CONVERSATION CONTEXT (recent messages):\n${conversationContext}\n\nCURRENT QUERY: "${query}"`;
   }
 
+  const providerOptions = getAiProviderOptions(fastModelName, "fast");
   const { object } = await generateObject({
     model,
     system: SYSTEM_PROMPT,
     prompt,
     schema: RoutingDecisionSchema,
+    ...(providerOptions ? { providerOptions } : {}),
   });
 
   return object;

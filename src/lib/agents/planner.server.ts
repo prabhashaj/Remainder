@@ -2,7 +2,7 @@ import { generateText, stepCountIs, tool } from "ai";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { createAiGatewayProvider, getAiModelName } from "@/lib/ai-gateway.server";
+import { createAiGatewayProvider, getAiModelName, getAiProviderOptions, withAiRateLimitRetry } from "@/lib/ai-gateway.server";
 import { tavilySearch } from "@/lib/tavily.server";
 import { log } from "@/lib/logger.server";
 import type { Database } from "@/integrations/supabase/types";
@@ -827,7 +827,7 @@ export async function runPlannerAgent(params: PlannerAgentBrief): Promise<{
     );
   } else {
     const gateway = createAiGatewayProvider(params.apiKey);
-    const model = gateway(getAiModelName());
+    const primaryModelName = getAiModelName();
 
     const prompt = `You are a master curriculum architect and learning specialist. Design a production-grade, highly structured, progressive learning roadmap tailored specifically for this learner.
 
@@ -877,17 +877,55 @@ Return ONLY a valid JSON object matching this schema:
   ]
 }`;
 
-    const result = await generateText({
-      model,
-      system:
-        "You are an expert JSON curriculum planner. Return strictly a valid JSON object matching the requested schema with no surrounding text or commentary.",
-      prompt,
-      maxRetries: 5,
-    });
+    const candidateModels = [primaryModelName];
+    if (primaryModelName.startsWith("gemini-") && primaryModelName !== "gemini-3.5-flash-lite") {
+      candidateModels.push("gemini-3.5-flash-lite");
+    } else if (primaryModelName === "openai/gpt-oss-120b") {
+      candidateModels.push("openai/gpt-oss-20b");
+    }
 
-    const jsonMatch = result.text.match(/\{[\s\S]*\}/);
-    const jsonStr = jsonMatch ? jsonMatch[0] : result.text.replace(/```json\n?|\n?```/g, "").trim();
-    parsed = JSON.parse(jsonStr);
+    let lastGenError: unknown = null;
+    for (const modelName of candidateModels) {
+      try {
+        const providerOptions = getAiProviderOptions(modelName, "fast");
+        const result = await withAiRateLimitRetry(
+          () =>
+            generateText({
+              model: gateway(modelName),
+              system:
+                "You are an expert JSON curriculum planner. Return strictly a valid JSON object matching the requested schema with no surrounding text or commentary.",
+              prompt,
+              ...(providerOptions ? { providerOptions } : {}),
+              maxRetries: 2,
+            }),
+          { maxRetries: 2, initialDelayMs: 1200, label: `Roadmap "${params.topic}" (${modelName})` },
+        );
+
+        const jsonMatch = result.text.match(/\{[\s\S]*\}/);
+        const rawJson = jsonMatch ? jsonMatch[0] : result.text.replace(/```json\n?|\n?```/g, "").trim();
+        const cleanedJson = rawJson.replace(/,\s*([}\]])/g, "$1");
+        parsed = JSON.parse(cleanedJson);
+        if (parsed && Array.isArray(parsed.phases) && parsed.phases.length > 0) {
+          break;
+        }
+      } catch (err) {
+        lastGenError = err;
+        log(
+          "warn",
+          "planner_subagent_model_attempt_failed",
+          {
+            modelName,
+            topic: params.topic,
+            error: err instanceof Error ? err.message : String(err),
+          },
+          { userId: params.userId, traceId: params.traceId },
+        );
+      }
+    }
+
+    if (!parsed && lastGenError) {
+      throw lastGenError;
+    }
 
     // Asynchronously save to universal cache for all future learners
     if (parsed && Array.isArray(parsed.phases) && parsed.phases.length > 0) {
@@ -1103,12 +1141,17 @@ Return ONLY a valid JSON object matching this schema:
       };
     }
   } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
     log(
       "error",
       "agent_error",
-      { agent: "planner_subagent", error: err instanceof Error ? err.message : String(err) },
+      { agent: "planner_subagent", error: errMsg },
       { userId: params.userId, traceId: params.traceId },
     );
+    return {
+      success: false,
+      error: `Failed to generate roadmap curriculum: ${errMsg.slice(0, 200)}`,
+    };
   }
 
   return { success: false, error: "Failed to generate roadmap curriculum." };

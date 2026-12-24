@@ -15,7 +15,7 @@ import {
 import { nanoid } from "nanoid";
 import { z } from "zod";
 
-import { createAiGatewayProvider, getAiApiKey, getAiModelName, getResearchModelName } from "@/lib/ai-gateway.server";
+import { createAiGatewayProvider, getAiApiKey, getAiModelName, getAiProviderOptions, getResearchModelName } from "@/lib/ai-gateway.server";
 import { extractPdfTextServer } from "@/lib/pdf-parser.server";
 import { saveDocumentTextAndEmbed } from "@/lib/document-processor.server";
 import { checkRateLimit, checkPlanUsage, handleRateLimitError } from "@/lib/rate-limit.server";
@@ -664,58 +664,103 @@ export const Route = createFileRoute("/api/chat")({
           }
         }
 
-        const userContext = await getOrBuildUserContext(supabase, userId);
+        const isDeepResearch = Boolean(body.deepResearch);
+        const topicItemId = typeof body.topicItemId === "string" ? body.topicItemId : null;
+        const activePageId = typeof body.activePageId === "string" ? body.activePageId : null;
+
+        const isSimpleGreeting =
+          !isDeepResearch &&
+          !topicItemId &&
+          !activePageId &&
+          rawUploaded.length === 0 &&
+          attachedDocBlocks.length === 0 &&
+          /^(hi|hello|hey|yo|sup|good\s+(morning|afternoon|evening)|thanks|thank\s+you|ok|okay|bye|how\s+are\s+you)[.!?\s]*$/i.test(
+            lastUserText,
+          );
+
+        const recentTurnsForRouting =
+          !isDeepResearch && !isSimpleGreeting && lastUserText.trim().length > 3
+            ? uiMessages
+                .slice(-4)
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                .map((m: any) => {
+                  const txt =
+                    m.parts
+                      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                      ?.filter((p: any) => p.type === "text")
+                      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                      .map((p: any) => p.text)
+                      .join(" ") ?? "";
+                  return `${m.role}: ${txt.slice(0, 300)}`;
+                })
+                .join("\n")
+            : null;
+
+        const routingPromise =
+          recentTurnsForRouting !== null
+            ? Promise.race([
+                classifyQueryRouting({
+                  query: lastUserText,
+                  apiKey: key,
+                  conversationContext: recentTurnsForRouting,
+                  traceId,
+                }).catch((routeErr) => {
+                  log("warn", "query_routing_classification_failed", { error: String(routeErr) }, { userId, traceId });
+                  return null;
+                }),
+                new Promise<null>((resolve) => setTimeout(() => resolve(null), 900)),
+              ])
+            : Promise.resolve(null);
+
+        const [userContext, topicItemRes, activePageRes, routingResult] = await Promise.all([
+          getOrBuildUserContext(supabase, userId),
+          topicItemId
+            ? supabase
+                .from("roadmap_items")
+                .select("title, detail, phase, content, roadmap_id, parent_id")
+                .eq("id", topicItemId)
+                .maybeSingle()
+            : Promise.resolve({ data: null }),
+          activePageId
+            ? supabase.from("pages").select("id, title").eq("id", activePageId).maybeSingle()
+            : Promise.resolve({ data: null }),
+          routingPromise,
+        ]);
 
         // When the learner asks a doubt from a lesson page, give Remi that lesson.
         let topicBlock = "";
-        const topicItemId = typeof body.topicItemId === "string" ? body.topicItemId : null;
-        if (topicItemId) {
-          const { data: item } = await supabase
-            .from("roadmap_items")
-            .select("title, detail, phase, content, roadmap_id, parent_id")
-            .eq("id", topicItemId)
-            .maybeSingle();
-          if (item) {
-            const [{ data: roadmap }, { data: parent }] = await Promise.all([
-              supabase.from("roadmaps").select("topic").eq("id", item.roadmap_id).maybeSingle(),
-              item.parent_id
-                ? supabase
-                    .from("roadmap_items")
-                    .select("title")
-                    .eq("id", item.parent_id)
-                    .maybeSingle()
-                : Promise.resolve({ data: null as { title: string } | null }),
-            ]);
-            topicBlock = `\n\n## The topic they are reading right now
+        const item = topicItemRes.data;
+        if (item) {
+          const [{ data: roadmap }, { data: parent }] = await Promise.all([
+            supabase.from("roadmaps").select("topic").eq("id", item.roadmap_id).maybeSingle(),
+            item.parent_id
+              ? supabase
+                  .from("roadmap_items")
+                  .select("title")
+                  .eq("id", item.parent_id)
+                  .maybeSingle()
+              : Promise.resolve({ data: null as { title: string } | null }),
+          ]);
+          topicBlock = `\n\n## The topic they are reading right now
 Subject: ${roadmap?.topic ?? "—"}
 Topic: ${parent?.title ?? item.phase}
 Sub-topic: ${item.title}${item.detail ? `\nIntent: ${item.detail}` : ""}
 
 Lesson text they can see (answer their doubts against this, and go deeper when asked; web-search if the lesson doesn't cover it):
 ${(item.content ?? "No lesson written yet.").slice(0, 6000)}`;
-          }
         }
 
         let activePageBlock = "";
-        const activePageId = typeof body.activePageId === "string" ? body.activePageId : null;
-        if (activePageId) {
-          const { data: curPage } = await supabase
-            .from("pages")
-            .select("id, title")
-            .eq("id", activePageId)
-            .maybeSingle();
-          if (curPage) {
-            activePageBlock = `\n\n## Notebook Page Currently Open on User's Screen:
+        const curPage = activePageRes.data;
+        if (curPage) {
+          activePageBlock = `\n\n## Notebook Page Currently Open on User's Screen:
 Page ID: ${curPage.id}
 Title: "${curPage.title}"
 (If asked to edit or add images to the notebook page, call editNotebook with page_id: "${curPage.id}")`;
-          }
         }
 
         const attachedBlock = attachedDocBlocks.length > 0 ? attachedDocBlocks.join("") : "";
         const systemPrompt = `${SYSTEM_PROMPT}\n\n${userContext}${topicBlock}${activePageBlock}${attachedBlock}`;
-
-        const isDeepResearch = Boolean(body.deepResearch);
 
         // --- Sanitize UI messages to prevent raw PDF dataUrl payloads from crashing AI Gateway ---
         // Find the latest message index for each file attachment so we only inline full text once
@@ -812,58 +857,14 @@ Title: "${curPage.title}"
 
         const chatModelName = isComplexResearchQuery ? getResearchModelName() : getAiModelName();
 
-        const isSimpleGreeting =
-          !isDeepResearch &&
-          !topicItemId &&
-          !activePageId &&
-          rawUploaded.length === 0 &&
-          attachedDocBlocks.length === 0 &&
-          /^(hi|hello|hey|yo|sup|good\s+(morning|afternoon|evening)|thanks|thank\s+you|ok|okay|bye|how\s+are\s+you)[.!?\s]*$/i.test(
-            lastUserText,
-          );
-
-        // Fast query routing pre-pass (Option A) to inform model of search necessity
         let routingDirective = "";
         let routingSearchRequired: boolean | null = null;
-        if (!isDeepResearch && !isSimpleGreeting && lastUserText.trim().length > 3) {
-          try {
-            // Extract recent 2-3 turns for disambiguation context
-            const recentTurns = uiMessages
-              .slice(-4)
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              .map((m: any) => {
-                const txt =
-                  m.parts
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    ?.filter((p: any) => p.type === "text")
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    .map((p: any) => p.text)
-                    .join(" ") ?? "";
-                return `${m.role}: ${txt.slice(0, 300)}`;
-              })
-              .join("\n");
-
-            const routingPromise = classifyQueryRouting({
-              query: lastUserText,
-              apiKey: key,
-              conversationContext: recentTurns,
-              traceId,
-            });
-
-            // 1500ms non-blocking timeout: if fast model responds quickly, use routing directive; otherwise proceed
-            const timeoutPromise = new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500));
-            const routingResult = await Promise.race([routingPromise, timeoutPromise]);
-
-            if (routingResult) {
-              routingSearchRequired = routingResult.search_required;
-              if (routingResult.search_required && routingResult.confidence !== "low") {
-                routingDirective = `\n\nROUTING DIRECTIVE: Search analysis indicates external grounding is needed (${routingResult.reasoning}). You SHOULD call webSearch, searchArxiv, or searchPapers before finalizing claims.`;
-              } else if (!routingResult.search_required && routingResult.confidence === "high") {
-                routingDirective = `\n\nROUTING DIRECTIVE: Query is grounded in workspace data or established principles (${routingResult.reasoning}). Avoid unnecessary web searches.`;
-              }
-            }
-          } catch (routeErr) {
-            log("warn", "query_routing_classification_failed", { error: String(routeErr) }, { userId, traceId });
+        if (routingResult) {
+          routingSearchRequired = routingResult.search_required;
+          if (routingResult.search_required && routingResult.confidence !== "low") {
+            routingDirective = `\n\nROUTING DIRECTIVE: Search analysis indicates external grounding is needed (${routingResult.reasoning}). You SHOULD call webSearch, searchArxiv, or searchPapers before finalizing claims.`;
+          } else if (!routingResult.search_required && routingResult.confidence === "high") {
+            routingDirective = `\n\nROUTING DIRECTIVE: Query is grounded in workspace data or established principles (${routingResult.reasoning}). Avoid unnecessary web searches.`;
           }
         }
 
@@ -962,14 +963,36 @@ Title: "${curPage.title}"
         const stopCondition = body.deepResearch ? stepCountIs(1) : stepCountIs(50);
 
         // Sliding context window for model generation to prevent unbounded token/latency growth
-        const MAX_HISTORY_MESSAGES = process.env["GROQ_API_KEY"] ? 10 : 20;
+        const isGroqActive = Boolean(process.env["GROQ_API_KEY"]) || key.startsWith("gsk_");
+        const MAX_HISTORY_MESSAGES = isGroqActive ? 10 : 20;
         let messagesForModel = sanitizedUiMessages;
         if (sanitizedUiMessages.length > MAX_HISTORY_MESSAGES) {
           const firstMsg = sanitizedUiMessages[0];
           const recentMsgs = sanitizedUiMessages.slice(-(MAX_HISTORY_MESSAGES - 1));
           messagesForModel = [firstMsg, ...recentMsgs];
         }
+        if (isGroqActive && messagesForModel.length > 1) {
+          // Keep prior turns concise under Groq's 8,000 TPM free-tier cap
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          messagesForModel = messagesForModel.map((m: any, idx: number) => {
+            if (idx === messagesForModel.length - 1 || !Array.isArray(m.parts)) return m;
+            return {
+              ...m,
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              parts: m.parts.map((p: any) =>
+                p.type === "text" && typeof p.text === "string" && p.text.length > 1200
+                  ? { ...p, text: `${p.text.slice(0, 1200)}\n...[truncated]` }
+                  : p,
+              ),
+            };
+          });
+        }
         const modelMessages = await convertToModelMessages(messagesForModel);
+
+        const chatProviderOptions = getAiProviderOptions(
+          chatModelName,
+          isDeepResearch ? "research" : "standard",
+        );
 
         // createUIMessageStream keeps the HTTP response alive via writer.merge().
         // Without this wrapper, the connection goes idle while deepResearch tool
@@ -981,6 +1004,7 @@ Title: "${curPage.title}"
               system: finalSystemPrompt,
               messages: modelMessages,
               ...(Object.keys(selectedTools).length > 0 ? { tools: selectedTools } : {}),
+              ...(chatProviderOptions ? { providerOptions: chatProviderOptions } : {}),
               maxRetries: 5,
               stopWhen: stopCondition,
               onError: ({ error }) => {
