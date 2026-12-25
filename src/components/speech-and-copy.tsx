@@ -6,6 +6,7 @@ import {
   Pause,
   Play,
   Settings2,
+  Share2,
   Sparkles,
   Volume1,
 } from "lucide-react";
@@ -371,10 +372,12 @@ export function SpeechAndCopyToolbar({
   text,
   className,
   id,
+  onShare,
 }: {
   text: string;
   className?: string | undefined;
   id?: string | undefined;
+  onShare?: (() => void) | undefined;
 }) {
   if (!text || !text.trim()) return null;
 
@@ -382,6 +385,27 @@ export function SpeechAndCopyToolbar({
     <div className={`flex items-center gap-1.5 pt-2 border-t border-border/40 ${className ?? ""}`}>
       <ReadAloudButton text={text} id={id} />
       <CopyButton text={text} />
+      {onShare && (
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={onShare}
+                className="press rounded-xl gap-1.5 px-2.5 py-1 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-all"
+              >
+                <Share2 className="size-3.5 text-muted-foreground" />
+                <span>Share</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top">
+              <p>Share conversation</p>
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      )}
     </div>
   );
 }

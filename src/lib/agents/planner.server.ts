@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { createAiGatewayProvider, getAiModelName, getAiProviderOptions, withAiRateLimitRetry } from "@/lib/ai-gateway.server";
+import { isGenericPlaceholderTopic } from "@/lib/agent-guardrails";
 import { tavilySearch } from "@/lib/tavily.server";
 import { log } from "@/lib/logger.server";
 import type { Database } from "@/integrations/supabase/types";
@@ -830,8 +831,18 @@ export async function runPlannerAgent(params: PlannerAgentBrief): Promise<{
   subtopics?: number;
   summary?: string;
   limitReached?: boolean;
+  needsClarification?: boolean;
   error?: string;
 }> {
+  if (isGenericPlaceholderTopic(params.topic)) {
+    return {
+      success: false,
+      needsClarification: true,
+      error:
+        "A concrete learning topic is required before generating a roadmap. Ask the user what specific topic or skill they want to learn, along with their experience level and target goal.",
+    };
+  }
+
   const { getRemainingLimitsServer, getCurrentWeekStart } = await import("@/lib/limits");
   const limits = await getRemainingLimitsServer(params.supabase, params.userId);
   if (!limits.roadmaps.canCreate) {

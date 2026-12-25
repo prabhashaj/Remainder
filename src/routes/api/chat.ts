@@ -30,7 +30,11 @@ import { getResearchTools } from "@/lib/chat-tools/research";
 import { getDocumentTools } from "@/lib/chat-tools/documents";
 import { getNotebookTools } from "@/lib/chat-tools/notebook";
 import { getSystemTools } from "@/lib/chat-tools/system";
-import { analyzePromptIntent, OFF_TOPIC_REFUSAL_MESSAGE } from "@/lib/agent-guardrails";
+import {
+  analyzePromptIntent,
+  assessRoadmapPromptReadiness,
+  OFF_TOPIC_REFUSAL_MESSAGE,
+} from "@/lib/agent-guardrails";
 import { classifyQueryRouting } from "@/lib/agents/router.server";
 
 const SYSTEM_PROMPT = `You are Remi, a focused AI tutor, research partner, and study workspace assistant inside Remispace.
@@ -50,7 +54,10 @@ Core Rules:
 5. Intent-Driven Media:
    - Only include images (\`![caption](image_url)\` via \`searchPhotos\`) or videos (via \`searchVideos\` in a \`### Recommended Videos\` section) when the prompt intent calls for visual diagrams or video tutorials, or when explicitly requested.
    - For text-only Q&A, greetings, short definitions, or workspace actions, answer cleanly WITHOUT adding unrequested images or videos.
-6. Roadmaps: When a user asks to learn a new topic, check their background level (beginner, intermediate, or advanced) and main goal; ask at most 2-3 brief clarifying questions if neither level nor goal is clear, OR invoke \`createRoadmap\` right away when they provide details or request immediate creation. Remember intermediate roadmaps always include a smooth foundation bridge phase rather than skipping essentials abruptly.
+6. Roadmaps:
+   - NEVER guess or invent a generic placeholder topic (like "General Study") if the user has not told you what specific topic or skill they want to learn. Ask what they want to learn first!
+   - When a specific topic IS named, if their experience level (beginner, intermediate, or advanced) and goal are NOT yet known (and they didn't explicitly ask to skip questions), ask 2-3 brief, focused diagnostic questions BEFORE calling \`createRoadmap\`.
+   - Once you have their topic plus experience level/goal (or they ask to generate immediately for a named topic), call \`createRoadmap\` passing the exact \`topic\`, \`experience_level\`, \`end_goal\`, and \`time_commitment\`. Intermediate roadmaps always include a smooth foundation bridge phase rather than skipping basics abruptly.
 7. Tools: Use available tools purposefully (\`searchPhotos\`, \`searchVideos\`, \`readDocument\`, \`saveMemory\`, and \`deepResearch\` only when Deep Research Mode is active).`;
 
 type ChatBody = {
@@ -961,8 +968,44 @@ Title: "${curPage.title}"
             attachedDocBlocks.length > 0 ||
             /\b(pdf|doc|document|file|upload|uploaded|read|paper|notes|resource|material|transcript|summarize)\b/i.test(recentContextText);
 
+          const priorUserTexts = uiMessages
+            .filter((m) => m.role === "user")
+            .slice(0, -1)
+            .map((m) =>
+              m.parts
+                ?.filter((p): p is { type: "text"; text: string } => p.type === "text")
+                .map((p) => p.text)
+                .join(" ")
+                .trim() ?? "",
+            )
+            .filter(Boolean);
+
+          const roadmapReadiness = assessRoadmapPromptReadiness(lastUserText, priorUserTexts);
+          const isEditingOrReadingExistingRoadmap =
+            /\b(update|modify|change|edit|expand|add\s+phase|add\s+topic|read|show\s+my|write\s+lesson)\b/i.test(
+              lastUserText,
+            );
+          const holdNewRoadmapGeneration =
+            roadmapReadiness.isRoadmapRequest &&
+            !isEditingOrReadingExistingRoadmap &&
+            (!roadmapReadiness.hasConcreteTopic ||
+              (!roadmapReadiness.hasDiagnosticContext && !roadmapReadiness.wantsInstantGeneration));
+
           if (needsTasks) Object.assign(selectedTools, getTasksAndGoalsTools(supabase, userId, traceId, threadId));
-          if (needsRoadmap) Object.assign(selectedTools, getRoadmapTools(supabase, userId, traceId, threadId, key));
+          if (needsRoadmap) {
+            const rTools = getRoadmapTools(supabase, userId, traceId, threadId, key);
+            if (holdNewRoadmapGeneration) {
+              // Keep read/update/lesson tools available, but withhold createRoadmap/delegateToPlanner until diagnostic info is collected
+              selectedTools["readRoadmap"] = rTools["readRoadmap"];
+              selectedTools["updateRoadmap"] = rTools["updateRoadmap"];
+              selectedTools["writeLessonForSubtopic"] = rTools["writeLessonForSubtopic"];
+              routingDirective += !roadmapReadiness.hasConcreteTopic
+                ? `\n\nROADMAP DIRECTIVE: The user wants a roadmap but has NOT named a specific topic yet. Do NOT invent a topic or create any roadmap. Warmly ask 3 crisp questions: (1) What specific topic or skill do you want to learn? (2) What is your current experience level (beginner, intermediate, or advanced)? (3) What is your main goal or weekly study time?`
+                : `\n\nROADMAP DIRECTIVE: Ask 2-3 brief diagnostic questions (current experience level: beginner/intermediate/advanced, target goal or project, and weekly study time) before building their roadmap so it is genuinely personalized. (Mention they can say "just build it" if they prefer defaults.)`;
+            } else {
+              Object.assign(selectedTools, rTools);
+            }
+          }
           if (needsNotebook) Object.assign(selectedTools, getNotebookTools(supabase, userId, traceId, key, activePageId));
           if (needsDocuments) Object.assign(selectedTools, getDocumentTools(supabase, userId, traceId, threadId));
 

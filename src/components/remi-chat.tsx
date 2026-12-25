@@ -51,6 +51,7 @@ import {
   usePromptInputAttachments,
 } from "@/components/ai-elements/prompt-input";
 import { Shimmer } from "@/components/ai-elements/shimmer";
+import { ShareConversationDialog } from "@/components/share-conversation-dialog";
 import { SpeechAndCopyToolbar } from "@/components/speech-and-copy";
 import { SpeechHighlightRegion } from "@/components/speech-highlight-region";
 import { ChatVideoEmbeds } from "@/components/chat-video-embeds";
@@ -390,10 +391,12 @@ function DeepResearchChatCard({
   part,
   isActivelyStreaming = true,
   onRetry,
+  onShare,
 }: {
   part: Record<string, unknown>;
   isActivelyStreaming?: boolean;
   onRetry?: (topic: string) => void;
+  onShare?: (() => void) | undefined;
 }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -639,6 +642,7 @@ function DeepResearchChatCard({
               <SpeechAndCopyToolbar
                 text={output.report}
                 id={`deep-research-report-${(part as { toolInvocation?: { toolCallId?: string } })?.toolInvocation?.toolCallId || "done"}`}
+                onShare={onShare}
               />
               <button
                 type="button"
@@ -958,6 +962,7 @@ function VoiceInputButton({
 
 export function RemiChat({
   threadId,
+  threadTitle,
   initialMessages,
   seed,
   onSeedConsumed,
@@ -971,6 +976,7 @@ export function RemiChat({
   onActivity,
 }: {
   threadId: string;
+  threadTitle?: string | undefined;
   initialMessages: UIMessage[];
   seed?: string | undefined;
   onSeedConsumed?: (() => void) | undefined;
@@ -989,6 +995,7 @@ export function RemiChat({
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
   const [limitType, setLimitType] = useState<"chat" | "features">("features");
   const [deepResearchActive, setDeepResearchActive] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
 
   const runGetMetadata = useServerFn(getYouTubeMetadataFn);
   const runFetchTranscript = useServerFn(fetchTranscript);
@@ -1548,6 +1555,7 @@ export function RemiChat({
                                       text={group.text}
                                       id={`${message.id}-${gIdx}`}
                                       className="mt-2"
+                                      onShare={() => setShareOpen(true)}
                                     />
                                   </div>
                                 )}
@@ -1572,6 +1580,7 @@ export function RemiChat({
                                   part={dp}
                                   isActivelyStreaming={isActivelyStreaming}
                                   onRetry={(topic) => void submit(`Research ${topic}`)}
+                                  onShare={() => setShareOpen(true)}
                                 />
                               ))}
                               {notebookParts.map((np, npIdx) => (
@@ -1729,6 +1738,14 @@ export function RemiChat({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <ShareConversationDialog
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        threadId={threadId}
+        threadTitle={threadTitle ?? "Conversation"}
+        messages={messages}
+      />
     </div>
   );
 }

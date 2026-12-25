@@ -49,7 +49,6 @@ import { useFocusTimer } from "@/components/focus-timer";
 import { QuizModal } from "@/components/quiz-modal";
 import { CheckpointGate } from "@/components/checkpoint-gate";
 import { FlashcardReview } from "@/components/flashcard-review";
-import { LessonReelPlayer } from "@/components/lesson-reel-player";
 import { SpeechHighlightRegion } from "@/components/speech-highlight-region";
 import { extractYouTubeId, getYouTubeEmbedUrl, getYouTubeWatchUrl } from "@/lib/youtube";
 import type { LessonImage, LessonVideo } from "@/lib/agents/curriculum.server";
@@ -314,58 +313,31 @@ function LessonPage() {
         : "max-w-5xl";
 
   const renderArticleContent = (forFullscreen: boolean) => {
-    const showReelHere =
-      hasContent && ((!isFullscreen && !forFullscreen) || (isFullscreen && forFullscreen));
     const hasTopImages = images.length > 0;
 
     return (
       <>
-        {/* Top Side-by-Side 16:9 Video + Relevant Topic Visual(s) */}
-        {(showReelHere || hasTopImages) && (
-          <div
-            className={`mt-5 grid gap-6 items-center ${
-              showReelHere && hasTopImages
-                ? "grid-cols-1 lg:grid-cols-[1.45fr_1fr]"
-                : "grid-cols-1"
-            }`}
-          >
-            {showReelHere && (
-              <div className="min-w-0 font-sans [&>section]:mt-0">
-                <LessonReelPlayer
-                  itemId={item.id}
-                  itemTitle={item.title}
-                  hasLessonContent={hasContent}
+        {hasTopImages && (
+          <section className="mt-6 min-w-0 font-sans">
+            <div
+              className={`grid gap-4 ${
+                images.slice(0, 2).length === 1
+                  ? "grid-cols-1"
+                  : "grid-cols-1 sm:grid-cols-2"
+              }`}
+            >
+              {images.slice(0, 2).map((img) => (
+                <ExpandableImage
+                  key={img.url}
+                  src={img.url}
+                  alt={img.caption ?? `${item.title} visual illustration`}
+                  showCaption={false}
+                  imageClassName="w-full max-h-[420px] object-contain"
+                  containerClassName="w-full max-w-none my-0 shadow-soft"
                 />
-              </div>
-            )}
-
-            {hasTopImages && (
-              <section className="min-w-0 font-sans">
-                <div
-                  className={`grid gap-4 ${
-                    showReelHere || images.slice(0, 2).length === 1
-                      ? "grid-cols-1"
-                      : "grid-cols-1 sm:grid-cols-2"
-                  }`}
-                >
-                  {images.slice(0, 2).map((img) => (
-                    <ExpandableImage
-                      key={img.url}
-                      src={img.url}
-                      alt={img.caption ?? `${item.title} visual illustration`}
-                      showCaption={false}
-                      imageClassName={
-                        showReelHere
-                          ? "w-full max-h-[380px] object-contain"
-                          : "w-full max-h-[460px] object-contain"
-                      }
-                      containerClassName="w-full max-w-none my-0 shadow-soft"
-                    />
-                  ))}
-                </div>
-              </section>
-            )}
-          </div>
+              ))}
+            </div>
+          </section>
         )}
 
         {generating && !hasContent ? (

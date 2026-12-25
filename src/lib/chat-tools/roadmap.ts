@@ -4,6 +4,7 @@ import { wrapTool } from "./wrap-tool";
 import type { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 
+import { isGenericPlaceholderTopic } from "@/lib/agent-guardrails";
 import { runPlanner, runPlannerAgent, createPlannerTools } from "@/lib/agents/planner.server";
 import { writeLesson } from "@/lib/agents/curriculum.server";
 
@@ -19,7 +20,7 @@ export function getRoadmapTools(
   return {
     createRoadmap: tool({
       description:
-        "Delegate to the specialized curriculum planning sub-agent to construct a complete, tailored learning roadmap with progressive phases, topics, and subtopics directly in the workspace. Answering diagnostic questions is optional; call this tool whenever the user requests a roadmap or after asking questions, using any provided details or sensible defaults for missing info.",
+        "Construct a personalized learning roadmap ONLY AFTER you know the user's concrete topic AND either their experience level/goal or they explicitly asked to generate immediately. NEVER call this tool with generic placeholder topics like 'General Study' or when the topic has not been named by the user.",
       inputSchema: z.object({
         topic: z.string().describe("The core topic, skill, subject, or technology to learn"),
         experience_level: z
@@ -54,14 +55,23 @@ export function getRoadmapTools(
       execute: async (input) =>
         wrapTool(
           "createRoadmap",
-          () =>
-            runPlannerAgent({
+          async () => {
+            if (isGenericPlaceholderTopic(input.topic)) {
+              return {
+                success: false,
+                needsClarification: true,
+                error:
+                  "Missing concrete topic. Do NOT invent a placeholder topic—ask the user what exact skill or subject they want to learn, their experience level (beginner/intermediate/advanced), and their goal.",
+              };
+            }
+            return runPlannerAgent({
               ...input,
               apiKey: key,
               supabase: supabase as any,
               userId,
               traceId,
-            }),
+            });
+          },
           supabase,
           userId,
           traceId,

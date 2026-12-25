@@ -199,14 +199,60 @@ export function youtubeIdFromUrl(url: string): string | null {
   return extractYouTubeId(url);
 }
 
+export function isCleanTopicImageUrl(url: string): boolean {
+  if (!url || (!url.startsWith("https://") && !url.startsWith("http://"))) return false;
+  const lower = url.toLowerCase();
+  return !(
+    lower.includes("avatar") ||
+    lower.includes("logo") ||
+    lower.includes("icon") ||
+    lower.includes("favicon") ||
+    lower.includes("placeholder") ||
+    lower.includes("gravatar") ||
+    lower.includes("badge") ||
+    lower.includes("emoji") ||
+    lower.includes("sprite") ||
+    lower.endsWith(".ico")
+  );
+}
+
+async function searchWikipediaImages(query: string, limit: number): Promise<ImageResult[]> {
+  try {
+    const endpoint = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(query)}&gsrlimit=5&prop=pageimages|info&pithumbsize=1000&format=json&origin=*`;
+    const res = await fetch(endpoint, { signal: AbortSignal.timeout(3500) });
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      query?: {
+        pages?: Record<
+          string,
+          { title?: string; thumbnail?: { source?: string } }
+        >;
+      };
+    };
+    const pages = Object.values(data.query?.pages ?? {});
+    const out: ImageResult[] = [];
+    for (const p of pages) {
+      const src = p.thumbnail?.source;
+      if (src && isCleanTopicImageUrl(src) && !out.some((i) => i.url === src)) {
+        out.push({ url: src, description: p.title ?? query });
+        if (out.length >= limit) break;
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 /**
  * High-quality photo and diagram search for user queries.
- * Uses Tavily Image Search and Unsplash to provide relevant, modern imagery.
+ * Returns up to `limit` clean, deduplicated visual diagrams/photos.
  */
-export async function searchTopicPhotos(query: string): Promise<ImageResult[]> {
+export async function searchTopicPhotos(query: string, limit = 2): Promise<ImageResult[]> {
   const photos: ImageResult[] = [];
   const cleanQuery = query.trim();
-  const cacheKey = cleanQuery.toLowerCase();
+  const safeLimit = Math.max(1, Math.min(6, limit));
+  const cacheKey = `${cleanQuery.toLowerCase()}:${safeLimit}`;
 
   // Check photo cache first
   const cached = photoCache.get(cacheKey);
@@ -217,42 +263,41 @@ export async function searchTopicPhotos(query: string): Promise<ImageResult[]> {
   // 1. Tavily Web Image Search (primary - returns actual web images from relevant articles)
   try {
     const tavRes = await tavilySearch(cleanQuery, {
-      maxResults: 4,
+      maxResults: 6,
       includeImages: true,
       depth: "basic",
     });
     for (const img of tavRes.images) {
       if (
-        img.url &&
-        !photos.some((p) => p.url === img.url) &&
-        !img.url.includes("avatar") &&
-        !img.url.includes("logo") &&
-        !img.url.includes("icon") &&
-        !img.url.includes("favicon") &&
-        !img.url.includes("placeholder")
+        isCleanTopicImageUrl(img.url) &&
+        !photos.some((p) => p.url === img.url)
       ) {
         photos.push({
           url: img.url,
           description: img.description || cleanQuery,
         });
+        if (photos.length >= safeLimit) break;
       }
     }
   } catch {
     // Continue to fallback
   }
 
-  // 2. Unsplash Source Fallback (for high-resolution photos of places, nature, concepts)
-  if (photos.length === 0) {
-    try {
-      const unsplashUrl = `https://images.unsplash.com/photo-${encodeURIComponent(cleanQuery.replace(/[^a-zA-Z0-9]/g, "-"))}?auto=format&fit=crop&w=800&q=80`;
-      // Check if general query maps to standard topic
-    } catch {
-      // Ignore
+  // 2. Wikipedia Visual Fallback if fewer than requested images were found
+  if (photos.length < safeLimit) {
+    const wikiImgs = await searchWikipediaImages(cleanQuery, safeLimit - photos.length);
+    for (const wImg of wikiImgs) {
+      if (photos.length >= safeLimit) break;
+      if (!photos.some((p) => p.url === wImg.url)) {
+        photos.push(wImg);
+      }
     }
   }
 
-  const result = photos.slice(0, 1);
-  photoCache.set(cacheKey, result);
+  const result = photos.slice(0, safeLimit);
+  if (result.length > 0) {
+    photoCache.set(cacheKey, result);
+  }
 
   return result;
 }

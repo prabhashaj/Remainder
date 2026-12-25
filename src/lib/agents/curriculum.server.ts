@@ -8,7 +8,7 @@ import {
   mapRoadmapResourceToExplore,
   type ExploreResource,
 } from "@/lib/explore-resources";
-import { searchTopicPhotos, tavilySearch } from "@/lib/tavily.server";
+import { isCleanTopicImageUrl, searchTopicPhotos, tavilySearch } from "@/lib/tavily.server";
 import { normalizeSlug } from "@/lib/universal-cache.server";
 import { extractYouTubeId } from "@/lib/youtube";
 import { searchYouTubeDirect } from "@/lib/youtube.server";
@@ -148,11 +148,29 @@ export async function writeLesson(params: {
     const { getCachedLesson } = await import("@/lib/universal-cache.server");
     const cachedLesson = await getCachedLesson(supabase, subject, item.title);
     if (cachedLesson && cachedLesson.content) {
+      const cachedImages: LessonImage[] = Array.isArray(cachedLesson.images)
+        ? cachedLesson.images
+            .filter((img): img is LessonImage => Boolean(img && typeof img.url === "string" && isCleanTopicImageUrl(img.url)))
+            .slice(0, 2)
+        : [];
+      if (cachedImages.length < 2) {
+        const extraPhotos = await searchTopicPhotos(
+          [item.title, subject].filter(Boolean).join(" "),
+          2,
+        );
+        for (const photo of extraPhotos) {
+          if (cachedImages.length >= 2) break;
+          if (!cachedImages.some((i) => i.url === photo.url)) {
+            cachedImages.push({ url: photo.url, caption: photo.description });
+          }
+        }
+      }
+
       await supabase
         .from("roadmap_items")
         .update({
           content: cachedLesson.content,
-          images: (cachedLesson.images || []) as never,
+          images: cachedImages as never,
           video_links: (cachedLesson.videos || []) as never,
           content_status: "ready",
         })
@@ -230,6 +248,7 @@ export async function writeLesson(params: {
   const [research, imageSearch, directYtVideos, tavilyVideoSearch] = await Promise.all([
     tavilySearch(researchQuery, {
       maxResults: 6,
+      includeImages: true,
       depth: "basic",
     }),
     tavilySearch(imageQuery, {
@@ -275,15 +294,33 @@ Write the lesson now.`,
     };
   }
 
-  const images: LessonImage[] = imageSearch.images.slice(0, 2).map((img) => ({
-    url: img.url,
-    caption: img.description,
-  }));
+  const images: LessonImage[] = [];
+  for (const img of [...imageSearch.images, ...research.images]) {
+    if (images.length >= 2) break;
+    if (
+      isCleanTopicImageUrl(img.url) &&
+      !images.some((existing) => existing.url === img.url)
+    ) {
+      images.push({
+        url: img.url,
+        caption: img.description,
+      });
+    }
+  }
 
-  // Fallback to topic photo search if fewer than 2 web images were found
+  // Fallback searches if fewer than 2 clean images were found
   if (images.length < 2) {
-    const fallbackPhotos = await searchTopicPhotos(fullContextQuery);
+    const fallbackPhotos = await searchTopicPhotos(fullContextQuery, 2);
     for (const photo of fallbackPhotos) {
+      if (images.length >= 2) break;
+      if (!images.some((img) => img.url === photo.url)) {
+        images.push({ url: photo.url, caption: photo.description });
+      }
+    }
+  }
+  if (images.length < 2 && cleanSubtopic && cleanSubtopic !== fullContextQuery) {
+    const broadPhotos = await searchTopicPhotos(cleanSubtopic, 2);
+    for (const photo of broadPhotos) {
       if (images.length >= 2) break;
       if (!images.some((img) => img.url === photo.url)) {
         images.push({ url: photo.url, caption: photo.description });

@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import { analyzePromptIntent } from "../src/lib/agent-guardrails";
+import {
+  analyzePromptIntent,
+  assessRoadmapPromptReadiness,
+  isGenericPlaceholderTopic,
+} from "../src/lib/agent-guardrails";
+import { isCleanTopicImageUrl } from "../src/lib/tavily.server";
 import {
   buildLevelTransitionDirectives,
   normalizeDifficultyLevel,
@@ -281,5 +286,42 @@ describe("roadmap difficulty calibration & smooth transitions", () => {
 
     const advancedGuide = buildLevelTransitionDirectives("advanced", "Distributed Databases");
     expect(advancedGuide).toContain("First-Principles Alignment");
+  });
+
+  test("blocks vague placeholder roadmap topics and waits for topic + diagnostic personalization", () => {
+    expect(isGenericPlaceholderTopic("")).toBe(true);
+    expect(isGenericPlaceholderTopic("General Study & Professional Skills")).toBe(true);
+    expect(isGenericPlaceholderTopic("Kubernetes")).toBe(false);
+
+    const vague = assessRoadmapPromptReadiness("Build a roadmap for me to learn");
+    expect(vague.isRoadmapRequest).toBe(true);
+    expect(vague.hasConcreteTopic).toBe(false);
+
+    const missingContext = assessRoadmapPromptReadiness("Create a roadmap to learn Kubernetes");
+    expect(missingContext.isRoadmapRequest).toBe(true);
+    expect(missingContext.hasConcreteTopic).toBe(true);
+    expect(missingContext.hasDiagnosticContext).toBe(false);
+
+    const followUp = assessRoadmapPromptReadiness(
+      "I am intermediate, know Docker basics, goal is production cluster deployment",
+      ["Create a roadmap to learn Kubernetes"],
+    );
+    expect(followUp.isRoadmapRequest).toBe(true);
+    expect(followUp.hasConcreteTopic).toBe(true);
+    expect(followUp.hasDiagnosticContext).toBe(true);
+
+    const directFull = assessRoadmapPromptReadiness(
+      "Build an intermediate Python roadmap for backend interviews",
+    );
+    expect(directFull.isRoadmapRequest).toBe(true);
+    expect(directFull.hasConcreteTopic).toBe(true);
+    expect(directFull.hasDiagnosticContext).toBe(true);
+  });
+
+  test("filters noisy avatars/icons and accepts clean topic diagram URLs", () => {
+    expect(isCleanTopicImageUrl("https://example.com/images/k-means-diagram.png")).toBe(true);
+    expect(isCleanTopicImageUrl("https://example.com/user-avatar.png")).toBe(false);
+    expect(isCleanTopicImageUrl("https://example.com/site-logo.svg")).toBe(false);
+    expect(isCleanTopicImageUrl("ftp://example.com/img.png")).toBe(false);
   });
 });

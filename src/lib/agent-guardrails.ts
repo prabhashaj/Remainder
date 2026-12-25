@@ -119,3 +119,109 @@ export function analyzePromptIntent(
       : "Educational or research inquiry.",
   };
 }
+
+const PLACEHOLDER_TOPICS = new Set([
+  "general",
+  "general study",
+  "general studies",
+  "general study skills",
+  "general study & professional skills",
+  "general study and professional skills",
+  "study",
+  "study skills",
+  "professional skills",
+  "learning",
+  "learn",
+  "a topic",
+  "new topic",
+  "any topic",
+  "anything",
+  "everything",
+  "something",
+  "topic",
+  "roadmap",
+  "untitled",
+  "general learning",
+  "self study",
+]);
+
+/** Returns true when a topic string is empty or an invented generic placeholder. */
+export function isGenericPlaceholderTopic(rawTopic?: string | null): boolean {
+  const clean = (rawTopic ?? "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+  if (clean.length < 2) return true;
+  if (PLACEHOLDER_TOPICS.has(clean)) return true;
+  return /^(general\s+(study|learning|skills)|untitled|new\s+roadmap)$/i.test(clean);
+}
+
+const ROADMAP_INTENT_REGEX =
+  /\b(roadmap|curriculum|syllabus|study\s+plan|learning\s+path)\b|(?:build|create|make|design|generate|give)\s+(?:me\s+)?(?:a\s+)?(?:plan|path|course)\s+(?:for\s+me\s+)?to\s+learn/i;
+
+const LEVEL_OR_GOAL_REGEX =
+  /\b(beginner|intermediate|advanced|expert|novice|basic|fundamentals|from\s+scratch|experienced|familiar|know\s+some|goal|project|career|job|interview|exam|research|build\s+a|hours?|hrs?|weeks?|months?|days?|daily|weekend|focus\s+on|for\s+(?:work|college|university))\b/i;
+
+const INSTANT_GEN_REGEX =
+  /\b(instant|just\s+generate|skip\s+questions|without\s+asking|don't\s+ask|right\s+now|directly|no\s+questions)\b/i;
+
+function extractCandidateTopicFromQuery(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(
+      /\b(please|can\s+you|could\s+you|would\s+you|i\s+want\s+to|i'd\s+like\s+to|help\s+me|build|create|make|design|generate|give|personalized|personal|custom|detailed|step\s+by\s+step|for\s+me|me\s+a|a|an|the|new|my|learning|study|roadmap|curriculum|syllabus|path|plan|course|on|for|about|to|learn|master|start)\b/gi,
+      " ",
+    )
+    .replace(/[^\w\s+#.-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export type RoadmapPromptReadiness = {
+  isRoadmapRequest: boolean;
+  hasConcreteTopic: boolean;
+  hasDiagnosticContext: boolean;
+  wantsInstantGeneration: boolean;
+};
+
+/**
+ * Checks whether a roadmap creation request names a real topic and carries
+ * enough personalization context (experience level / goal / pace) to generate.
+ */
+export function assessRoadmapPromptReadiness(
+  currentQuery: string,
+  allUserTexts: string[] = [],
+): RoadmapPromptReadiness {
+  const combined = [...allUserTexts, currentQuery]
+    .map((t) => t.trim())
+    .filter(Boolean);
+  const combinedText = combined.join(" \n ");
+
+  const isRoadmapRequest =
+    ROADMAP_INTENT_REGEX.test(currentQuery) ||
+    (combined.length > 1 &&
+      ROADMAP_INTENT_REGEX.test(combinedText) &&
+      !/\b(explain|define|summarize|quiz|flashcard|search)\b/i.test(currentQuery));
+
+  if (!isRoadmapRequest) {
+    return {
+      isRoadmapRequest: false,
+      hasConcreteTopic: false,
+      hasDiagnosticContext: false,
+      wantsInstantGeneration: false,
+    };
+  }
+
+  // Check if any user message in this thread names an actual subject
+  const candidates = combined.map(extractCandidateTopicFromQuery).filter(Boolean);
+  const hasConcreteTopic = candidates.some((c) => !isGenericPlaceholderTopic(c) && c.length >= 2);
+  const hasDiagnosticContext = LEVEL_OR_GOAL_REGEX.test(combinedText);
+  const wantsInstantGeneration = INSTANT_GEN_REGEX.test(currentQuery);
+
+  return {
+    isRoadmapRequest: true,
+    hasConcreteTopic,
+    hasDiagnosticContext,
+    wantsInstantGeneration,
+  };
+}
