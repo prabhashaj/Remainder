@@ -36,16 +36,15 @@ const EXPLICIT_VIDEO_REGEX =
 const EXPLICIT_IMAGE_REGEX =
   /\b(image|images|photo|photos|picture|pictures|diagram|diagrams|illustration|illustrations|flowchart|infographic|schematic|anatomy\s+diagram|visual\s+example|show\s+me\s+(?:a\s+)?(?:picture|diagram|photo|image))\b/i;
 
-// Topics where a diagram/visual significantly strengthens explanation quality
-const IMPLICIT_VISUAL_TOPIC_REGEX =
-  /\b(anatomy|heart|brain|neuron|cell|mitosis|meiosis|dna|photosynthesis|solar\s+system|plate\s+tectonics|circuit|transistor|transformer\s+architecture|neural\s+network|attention\s+mechanism|b-tree|lsm\s+tree|red-black\s+tree|binary\s+tree|tcp\s+handshake|dns\s+resolution|kubernetes\s+architecture|microservice|database\s+index|geometr|molecule|orbital|magnetic\s+field)\b/i;
+const CONCEPTUAL_EXPLANATION_REGEX =
+  /\b(explain|how\s+does|how\s+do|how\s+is|how\s+are|how\s+to\s+(?:learn|understand|build|design)|why\s+does|why\s+do|why\s+is|teach\s+me|help\s+me\s+understand|walk\s+me\s+through|what\s+is|what\s+are|overview\s+of|concept\s+of|intuition\s+behind)\b/i;
 
 // Learning intents where curated walkthrough videos enrich understanding
 const IMPLICIT_VIDEO_LEARNING_REGEX =
   /\b(tutorials?\s+(?:for|on)|best\s+courses?\s+(?:for|on)|walk\s+me\s+through|step[-\s]by[-\s]step\s+guide\s+to\s+learn|how\s+to\s+start\s+learning|visual\s+guide\s+to)\b/i;
 
 const PURE_TEXT_INTENT_REGEX =
-  /^(define|what\s+is\s+the\s+difference|rewrite|proofread|fix\s+(?:this|my)\s+(?:code|grammar|sentence)|translate|summarize\s+this\s+(?:text|paragraph)|check\s+my\s+answer)\b/i;
+  /^(define|what\s+is\s+the\s+difference|rewrite|proofread|fix\s+(?:this|my)\s+(?:code|grammar|sentence|bug|error)|debug|translate|summarize\s+this\s+(?:text|paragraph)|check\s+my\s+answer|calculate|solve)\b/i;
 
 /**
  * Deterministic pre-classification of user intent for educational guardrails,
@@ -91,19 +90,19 @@ export function analyzePromptIntent(
   const wantsVideoExplicit = EXPLICIT_VIDEO_REGEX.test(query);
   const wantsImageExplicit = EXPLICIT_IMAGE_REGEX.test(query);
   const wantsVideoImplicit = !isWorkspace && IMPLICIT_VIDEO_LEARNING_REGEX.test(query);
-  const wantsImageImplicit =
+  const isConceptualExplanation =
     !isWorkspace &&
     !PURE_TEXT_INTENT_REGEX.test(query) &&
-    IMPLICIT_VISUAL_TOPIC_REGEX.test(query) &&
-    /\b(explain|how|what|teach|understand|learn|compare|overview)\b/i.test(query);
-
-  const includeImages = wantsImageExplicit || wantsImageImplicit;
-  const includeVideos = wantsVideoExplicit || wantsVideoImplicit;
+    CONCEPTUAL_EXPLANATION_REGEX.test(query);
 
   let mediaIntent: MediaIntent = "none";
-  if (includeImages && includeVideos) mediaIntent = "both";
-  else if (includeImages) mediaIntent = "images";
-  else if (includeVideos) mediaIntent = "videos";
+  if ((wantsImageExplicit && wantsVideoExplicit) || (isConceptualExplanation && !wantsImageExplicit && !wantsVideoExplicit)) {
+    mediaIntent = "both";
+  } else if (wantsImageExplicit) {
+    mediaIntent = "images";
+  } else if (wantsVideoExplicit || wantsVideoImplicit) {
+    mediaIntent = "videos";
+  }
 
   const needsWebSearch = /\b(search|web|latest|news|current|today|202\d|link|url|source|verify|check|find|look\s+up|compare|recommend)\b/i.test(
     query,

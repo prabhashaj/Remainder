@@ -1053,11 +1053,11 @@ Title: "${curPage.title}"
         let mediaDirective = "";
         if (!isDeepResearch && !isSimpleGreeting) {
           if (wantImages && wantVideos) {
-            mediaDirective = `\n\nMEDIA DIRECTIVE: Prompt intent benefits from BOTH visual diagrams and videos. Call \`searchPhotos\` (embed 1-2 clean \`![caption](url)\` diagrams) AND \`searchVideos\` (include 1-2 verified YouTube links in '### Recommended Videos').`;
+            mediaDirective = `\n\nMEDIA DIRECTIVE: To make this explanation visual and engaging, MUST call \`searchPhotos\` (embed 1-2 clean \`![caption](url)\` diagrams inline near the top of your explanation) AND call \`searchVideos\` (include 1-2 verified YouTube links in a '### Recommended Videos' section).`;
           } else if (wantImages) {
-            mediaDirective = `\n\nMEDIA DIRECTIVE: Prompt intent benefits from a visual diagram/illustration. Call \`searchPhotos\` and include 1 clean \`![caption](url)\` image inline.`;
+            mediaDirective = `\n\nMEDIA DIRECTIVE: Call \`searchPhotos\` and embed 1-2 clean \`![caption](url)\` diagrams inline to illustrate the explanation.`;
           } else if (wantVideos) {
-            mediaDirective = `\n\nMEDIA DIRECTIVE: Prompt intent benefits from video tutorials/walkthroughs. Call \`searchVideos\` and include 1-2 verified YouTube links in a '### Recommended Videos' section.`;
+            mediaDirective = `\n\nMEDIA DIRECTIVE: Call \`searchVideos\` and include 1-2 verified YouTube links in a '### Recommended Videos' section.`;
           } else {
             mediaDirective = `\n\nMEDIA DIRECTIVE: Prompt intent is best served cleanly with text/formulas/code only. Do NOT insert unrequested images or video links.`;
           }

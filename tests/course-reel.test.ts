@@ -280,8 +280,9 @@ describe("agent-guardrails & intent routing", () => {
 
   test("selects images, videos, both, or text-only based on prompt intent", () => {
     expect(analyzePromptIntent("Define idempotency in REST APIs").mediaIntent).toBe("none");
-    expect(analyzePromptIntent("Explain how transformer architecture works").mediaIntent).toBe("images");
+    expect(analyzePromptIntent("Show me an architecture diagram of transformers").mediaIntent).toBe("images");
     expect(analyzePromptIntent("Best video tutorials for learning Kubernetes").mediaIntent).toBe("videos");
+    expect(analyzePromptIntent("Explain how transformer architecture works").mediaIntent).toBe("both");
     expect(
       analyzePromptIntent("Show me a diagram and video explaining neural networks").mediaIntent,
     ).toBe("both");

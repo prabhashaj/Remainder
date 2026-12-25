@@ -279,7 +279,7 @@ export function getResearchTools(
         wrapTool(
           "searchPhotos",
           async () => {
-            const res = await searchTopicPhotos(query);
+            const res = await searchTopicPhotos(query, 2);
             const photos = res
               .slice(0, 2)
               .map((img) => ({ url: img.url, caption: img.description ?? query }));
