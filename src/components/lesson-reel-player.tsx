@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -76,10 +76,10 @@ export function LessonReelPlayer({
   itemTitle: string;
   hasLessonContent: boolean;
 }) {
+  const qc = useQueryClient();
   const runGenerateReel = useServerFn(generateLessonReel);
   const speech = useSpeech();
 
-  const [reel, setReel] = useState<LessonReel | null>(() => readCachedReel(itemId));
   const [sceneIndex, setSceneIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [hasStartedOnce, setHasStartedOnce] = useState(false);
@@ -90,24 +90,20 @@ export function LessonReelPlayer({
   const [beatOverride, setBeatOverride] = useState<number | null>(null);
   const [checkpointAnswer, setCheckpointAnswer] = useState<Record<string, number>>({});
   const [isTheaterFullscreen, setIsTheaterFullscreen] = useState(false);
-  const [generationError, setGenerationError] = useState<string | null>(null);
 
   const playerFrameRef = useRef<HTMLDivElement>(null);
   const advanceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const autoTriggeredRef = useRef<string | null>(null);
 
   // Reset player state when switching lessons
   useEffect(() => {
     speechService.stop();
     if (advanceTimeoutRef.current) clearTimeout(advanceTimeoutRef.current);
-    setReel(readCachedReel(itemId));
     setSceneIndex(0);
     setIsPlaying(false);
     setHasStartedOnce(false);
     setElapsedSec(0);
     setBeatOverride(null);
     setCheckpointAnswer({});
-    setGenerationError(null);
   }, [itemId]);
 
   const stopAllPlayback = useCallback(() => {
@@ -135,41 +131,65 @@ export function LessonReelPlayer({
     return () => document.removeEventListener("fullscreenchange", onFsChange);
   }, []);
 
-  const generateMutation = useMutation({
-    mutationFn: (opts: { force: boolean; autoStart?: boolean }) =>
-      runGenerateReel({ data: { itemId, force: opts.force } }),
-    onSuccess: (res, variables) => {
-      if (res.success && res.reel) {
-        const normalized = normalizeLessonReel(res.reel) ?? res.reel;
-        setReel(normalized);
-        writeCachedReel(itemId, normalized);
-        setGenerationError(null);
-        setSceneIndex(0);
-        setElapsedSec(0);
-        setBeatOverride(null);
-        setCheckpointAnswer({});
-        if (variables.autoStart) {
-          setHasStartedOnce(true);
-          setIsPlaying(true);
-        }
-      } else {
-        setGenerationError(res.error || "Video is temporarily unavailable.");
+  const fetchWithTimeout = useCallback(
+    async (force: boolean): Promise<LessonReel> => {
+      if (!force) {
+        const localHit = readCachedReel(itemId);
+        if (localHit) return localHit;
+      }
+
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error("Video generation timed out. Tap Retry.")), 28000);
+      });
+
+      const res = await Promise.race([
+        runGenerateReel({ data: { itemId, force } }),
+        timeoutPromise,
+      ]);
+
+      if (!res.success || !res.reel) {
+        throw new Error(res.error || "Could not prepare lesson video.");
+      }
+
+      const normalized = normalizeLessonReel(res.reel) ?? res.reel;
+      writeCachedReel(itemId, normalized);
+      return normalized;
+    },
+    [itemId, runGenerateReel],
+  );
+
+  const reelQuery = useQuery({
+    queryKey: ["lesson-reel", itemId],
+    enabled: hasLessonContent,
+    staleTime: Infinity,
+    retry: 0,
+    queryFn: () => fetchWithTimeout(false),
+  });
+
+  const refreshMutation = useMutation({
+    mutationFn: (opts: { force: boolean; autoStart?: boolean }) => fetchWithTimeout(opts.force),
+    onSuccess: (newReel, variables) => {
+      qc.setQueryData(["lesson-reel", itemId], newReel);
+      setSceneIndex(0);
+      setElapsedSec(0);
+      setBeatOverride(null);
+      setCheckpointAnswer({});
+      if (variables.autoStart) {
+        setHasStartedOnce(true);
+        setIsPlaying(true);
       }
     },
     onError: (err) => {
-      setGenerationError(
-        err instanceof Error ? err.message : "Could not load the lesson video.",
-      );
+      toast.error(err instanceof Error ? err.message : "Could not refresh video.");
     },
   });
 
-  // Automatically generate/fetch the video in the background as soon as the lesson is ready
-  useEffect(() => {
-    if (!hasLessonContent || reel || generateMutation.isPending) return;
-    if (autoTriggeredRef.current === itemId) return;
-    autoTriggeredRef.current = itemId;
-    generateMutation.mutate({ force: false, autoStart: false });
-  }, [hasLessonContent, reel, itemId, generateMutation]);
+  const reel = reelQuery.data ?? null;
+  const generationError = reelQuery.isError
+    ? reelQuery.error instanceof Error
+      ? reelQuery.error.message
+      : "Video is temporarily unavailable."
+    : null;
 
   const scenes = reel?.scenes ?? [];
   const currentScene = scenes[sceneIndex] ?? null;
@@ -413,10 +433,11 @@ export function LessonReelPlayer({
                 <p className="text-sm font-medium text-zinc-200">{generationError}</p>
                 <Button
                   size="sm"
-                  onClick={() => generateMutation.mutate({ force: true, autoStart: true })}
+                  onClick={() => void reelQuery.refetch()}
+                  disabled={reelQuery.isFetching}
                   className="press mt-4 rounded-full gap-1.5"
                 >
-                  <RefreshCw className="size-3.5" />
+                  <RefreshCw className={`size-3.5 ${reelQuery.isFetching ? "animate-spin" : ""}`} />
                   Retry Video
                 </Button>
               </>
@@ -710,14 +731,14 @@ export function LessonReelPlayer({
           size="icon-sm"
           onClick={() => {
             stopAllPlayback();
-            generateMutation.mutate({ force: true, autoStart: true });
+            refreshMutation.mutate({ force: true, autoStart: true });
           }}
-          disabled={generateMutation.isPending}
+          disabled={refreshMutation.isPending}
           title="Refresh video"
           aria-label="Refresh video"
           className="shrink-0 rounded-xl text-muted-foreground hover:text-foreground"
         >
-          <RefreshCw className={`size-3.5 ${generateMutation.isPending ? "animate-spin" : ""}`} />
+          <RefreshCw className={`size-3.5 ${refreshMutation.isPending ? "animate-spin" : ""}`} />
         </Button>
       </div>
     </section>

@@ -248,32 +248,74 @@ function LessonPage() {
 
   const widthContainerClass =
     readingWidth === "compact"
-      ? "max-w-2xl"
+      ? "max-w-3xl"
       : readingWidth === "wide"
-        ? "max-w-5xl"
-        : "max-w-3xl";
+        ? "max-w-7xl"
+        : "max-w-5xl";
 
-  const renderArticleContent = (forFullscreen: boolean) => (
-    <>
-      {generating && !hasContent ? (
-        <div className="panel-soft mt-8 px-6 py-12 text-center">
-          <Sparkle className="mx-auto size-6 animate-pulse text-primary" />
-          <p className="mt-4 text-sm text-muted-foreground">
-            Remi is researching and writing this lesson…
-          </p>
-        </div>
-      ) : hasContent ? (
-        <>
-          {((!isFullscreen && !forFullscreen) || (isFullscreen && forFullscreen)) && (
-            <div className="font-sans">
-              <LessonReelPlayer
-                itemId={item.id}
-                itemTitle={item.title}
-                hasLessonContent={hasContent}
-              />
-            </div>
-          )}
-          <article className={`mt-8 font-serif ${fontSizeClass}`}>
+  const renderArticleContent = (forFullscreen: boolean) => {
+    const showReelHere =
+      hasContent && ((!isFullscreen && !forFullscreen) || (isFullscreen && forFullscreen));
+    const hasTopImages = images.length > 0;
+
+    return (
+      <>
+        {/* Top Visual Media Stage: Video + Key Visuals side-by-side on desktop */}
+        {(showReelHere || hasTopImages) && (
+          <div
+            className={`mt-6 grid gap-6 items-start ${
+              showReelHere && hasTopImages
+                ? "grid-cols-1 lg:grid-cols-[1.55fr_0.9fr]"
+                : "grid-cols-1"
+            }`}
+          >
+            {showReelHere && (
+              <div className="font-sans min-w-0 [&>section]:mt-0">
+                <LessonReelPlayer
+                  itemId={item.id}
+                  itemTitle={item.title}
+                  hasLessonContent={hasContent}
+                />
+              </div>
+            )}
+
+            {hasTopImages && (
+              <section className="min-w-0 font-sans">
+                <h2 className="font-display text-xs font-bold uppercase tracking-wider text-primary">
+                  Key Visuals & Diagrams
+                </h2>
+                <div
+                  className={`mt-2.5 grid gap-3.5 ${
+                    showReelHere
+                      ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-1"
+                      : "grid-cols-1 sm:grid-cols-2"
+                  }`}
+                >
+                  {images.slice(0, 2).map((img) => (
+                    <ExpandableImage
+                      key={img.url}
+                      src={img.url}
+                      alt={img.caption ?? `${item.title} visual illustration`}
+                      caption={img.caption ?? "Visual concept diagram"}
+                      imageClassName={showReelHere ? "h-40 sm:h-44 w-full object-cover" : "h-48 sm:h-56 w-full object-cover"}
+                      containerClassName="w-full shadow-soft"
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
+        )}
+
+        {generating && !hasContent ? (
+          <div className="panel-soft mt-8 px-6 py-12 text-center">
+            <Sparkle className="mx-auto size-6 animate-pulse text-primary" />
+            <p className="mt-4 text-sm text-muted-foreground">
+              Remi is researching and writing this lesson…
+            </p>
+          </div>
+        ) : hasContent ? (
+          <article className={`mt-8 w-full font-serif ${fontSizeClass}`}>
             <SpeechHighlightRegion
               speechId={`lesson-${item.id}`}
               enabled={forFullscreen ? isFullscreen : !isFullscreen}
@@ -286,86 +328,66 @@ function LessonPage() {
               className="mt-4 font-sans"
             />
           </article>
-        </>
-      ) : (
-        <div className="panel-soft mt-8 px-6 py-10 text-center">
-          <p className="text-sm text-muted-foreground">
-            {generate.data && "error" in generate.data && generate.data.error
-              ? generate.data.error
-              : "No lesson written yet."}
-          </p>
-          <Button className="press mt-4 rounded-2xl" onClick={() => generate.mutate(true)}>
-            Write this lesson
-          </Button>
-        </div>
-      )}
-
-      {images.length > 0 && (
-        <section className="mt-12">
-          <h2 className="font-display text-sm font-bold uppercase tracking-wide text-primary">
-            Key Visuals & Diagrams
-          </h2>
-          <div className="mt-4 grid gap-4 grid-cols-1 sm:grid-cols-2">
-            {images.slice(0, 2).map((img) => (
-              <ExpandableImage
-                key={img.url}
-                src={img.url}
-                alt={img.caption ?? `${item.title} visual illustration`}
-                caption={img.caption ?? "Visual concept diagram"}
-                imageClassName="h-48 sm:h-56 w-full object-cover"
-                containerClassName="w-full shadow-soft"
-              />
-            ))}
+        ) : (
+          <div className="panel-soft mt-8 px-6 py-10 text-center">
+            <p className="text-sm text-muted-foreground">
+              {generate.data && "error" in generate.data && generate.data.error
+                ? generate.data.error
+                : "No lesson written yet."}
+            </p>
+            <Button className="press mt-4 rounded-2xl" onClick={() => generate.mutate(true)}>
+              Write this lesson
+            </Button>
           </div>
-        </section>
-      )}
+        )}
 
-      {videos.length > 0 && (
-        <section className="mt-12">
-          <h2 className="font-display text-sm font-bold uppercase tracking-wide text-primary">
-            Top Video Resources
-          </h2>
-          <div className="mt-4 space-y-5">
-            {videos.slice(0, 2).map((v) => {
-              const vid = extractYouTubeId(v.youtube_id || v.url);
-              const watchUrl = vid ? getYouTubeWatchUrl(vid) : v.url;
-              return (
-                <div
-                  key={v.url}
-                  className="w-full overflow-hidden rounded-3xl border border-border bg-card shadow-soft transition-all hover:shadow-lift"
-                >
-                  {vid ? (
-                    <iframe
-                      src={getYouTubeEmbedUrl(vid)}
-                      title={v.title}
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      allowFullScreen
-                      loading="lazy"
-                      className="aspect-video w-full border-0"
-                    />
-                  ) : null}
-                  <a
-                    href={watchUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex items-center gap-2.5 p-4 text-sm font-semibold hover:bg-muted/50 transition-colors"
+        {videos.length > 0 && (
+          <section className="mt-12 font-sans">
+            <h2 className="font-display text-sm font-bold uppercase tracking-wide text-primary">
+              Further Video Resources
+            </h2>
+            <div className="mt-4 grid gap-5 grid-cols-1 md:grid-cols-2">
+              {videos.slice(0, 2).map((v) => {
+                const vid = extractYouTubeId(v.youtube_id || v.url);
+                const watchUrl = vid ? getYouTubeWatchUrl(vid) : v.url;
+                return (
+                  <div
+                    key={v.url}
+                    className="w-full overflow-hidden rounded-3xl border border-border bg-card shadow-soft transition-all hover:shadow-lift"
                   >
-                    <Play className="size-4 text-primary shrink-0" />
-                    <span className="min-w-0 flex-1 truncate">{v.title}</span>
-                  </a>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
-    </>
-  );
+                    {vid ? (
+                      <iframe
+                        src={getYouTubeEmbedUrl(vid)}
+                        title={v.title}
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                        loading="lazy"
+                        className="aspect-video w-full border-0"
+                      />
+                    ) : null}
+                    <a
+                      href={watchUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center gap-2.5 p-4 text-sm font-semibold hover:bg-muted/50 transition-colors"
+                    >
+                      <Play className="size-4 text-primary shrink-0" />
+                      <span className="min-w-0 flex-1 truncate">{v.title}</span>
+                    </a>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+      </>
+    );
+  };
 
   return (
     <>
       {/* ── Normal Embedded View ── */}
-      <div className="mx-auto max-w-3xl px-5 pb-32 pt-8 sm:px-8">
+      <div className="mx-auto w-full max-w-6xl px-4 pb-32 pt-6 sm:px-8 lg:px-10">
         <div className="flex items-center justify-between gap-2">
           <Link
             to="/roadmap/$roadmapId"

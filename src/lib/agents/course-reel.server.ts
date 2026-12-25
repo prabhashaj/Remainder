@@ -1,12 +1,15 @@
-import { generateObject, generateText } from "ai";
+import { generateText } from "ai";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import courseReelSkillMd from "../../../skills/course-video-reel/SKILL.md?raw";
 import type { Database } from "@/integrations/supabase/types";
-import { createAiGatewayProvider, getAiModelName } from "@/lib/ai-gateway.server";
+import {
+  createAiGatewayProvider,
+  getAiModelName,
+  getAiProviderOptions,
+} from "@/lib/ai-gateway.server";
 import { createLRUCache } from "@/lib/cache.server";
 import {
-  LessonReelSchema,
   extractReelJson,
   normalizeLessonReel,
   type LessonReel,
@@ -31,7 +34,6 @@ JSON SHAPE (return strictly valid JSON matching these keys):
       "kind": "title_hook",
       "badge": "Introduction",
       "title": "Short Headline",
-      "visualQuery": "server rack data center",
       "sceneObject": "database",
       "hookQuestion": "Why does X behave surprisingly when Y changes?",
       "highlights": ["Mental model", "Core mechanism", "Real tradeoff"],
@@ -41,13 +43,12 @@ JSON SHAPE (return strictly valid JSON matching these keys):
     {
       "id": "scene-2",
       "kind": "visual_story",
-      "badge": "Real-World Analogy",
-      "title": "Visual Intuition",
-      "visualQuery": "library archive shelves",
+      "badge": "Visual Intuition",
+      "title": "How It Works",
       "sceneObject": "document",
       "callouts": [
-        { "label": "Fast Intake", "detail": "Write new notes directly onto the front pad." },
-        { "label": "Sorted Merge", "detail": "Periodically file sorted batches into main shelves." }
+        { "label": "Step A", "detail": "Write new entries to fast memory." },
+        { "label": "Step B", "detail": "Merge sorted segments asynchronously." }
       ],
       "narration": "...",
       "keyTakeaway": "..."
@@ -56,8 +57,7 @@ JSON SHAPE (return strictly valid JSON matching these keys):
       "id": "scene-3",
       "kind": "diagram_flow",
       "badge": "Architecture",
-      "title": "How Data Flows",
-      "visualQuery": "network topology nodes",
+      "title": "Data Flow",
       "sceneObject": "network",
       "nodes": [
         { "id": "n1", "label": "Input", "role": "Source", "detail": "Raw request arrives." },
@@ -72,7 +72,6 @@ JSON SHAPE (return strictly valid JSON matching these keys):
       "kind": "code_walkthrough",
       "badge": "Code Trace",
       "title": "Tracing the Logic",
-      "visualQuery": "software terminal code monitor",
       "sceneObject": "code",
       "language": "python",
       "code": "def step(x):\\n  return x * 2",
@@ -128,75 +127,6 @@ function isSafeVisualUrl(url: string): boolean {
   return true;
 }
 
-/** Fast Wikimedia Commons fallback when Tavily returns no suitable image. */
-async function searchWikimediaImage(query: string): Promise<string | null> {
-  try {
-    const endpoint = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
-      query,
-    )}&gsrnamespace=6&gsrlimit=4&prop=imageinfo&iiprop=url|mime&iiurlwidth=1024&format=json`;
-    const res = await fetch(endpoint, { signal: AbortSignal.timeout(2500) });
-    if (!res.ok) return null;
-    const data = (await res.json()) as {
-      query?: {
-        pages?: Record<
-          string,
-          {
-            imageinfo?: Array<{
-              url?: string;
-              thumburl?: string;
-              mime?: string;
-            }>;
-          }
-        >;
-      };
-    };
-    const pages = Object.values(data.query?.pages ?? {});
-    for (const page of pages) {
-      const info = page.imageinfo?.[0];
-      if (!info?.mime) continue;
-      if (
-        info.mime === "image/jpeg" ||
-        info.mime === "image/png" ||
-        info.mime === "image/webp"
-      ) {
-        const candidate = info.thumburl || info.url;
-        if (candidate && isSafeVisualUrl(candidate)) {
-          return candidate;
-        }
-      }
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-async function resolveSceneImage(
-  query: string,
-  fallbackPool: string[],
-  fallbackIndex: number,
-): Promise<string | undefined> {
-  const clean = query.trim();
-  if (clean) {
-    try {
-      const res = await tavilySearch(clean, {
-        maxResults: 3,
-        includeImages: true,
-        depth: "basic",
-      });
-      const hit = res.images.find((img) => isSafeVisualUrl(img.url));
-      if (hit?.url) return hit.url;
-    } catch {
-      // Fall through to Wikimedia / lesson images
-    }
-
-    const wikiHit = await searchWikimediaImage(clean);
-    if (wikiHit) return wikiHit;
-  }
-
-  return fallbackPool[fallbackIndex % Math.max(1, fallbackPool.length)];
-}
-
 export async function generateCourseReel(params: {
   itemId: string;
   force?: boolean;
@@ -210,11 +140,12 @@ export async function generateCourseReel(params: {
   cached?: boolean;
   error?: string;
 }> {
+  const startedAt = Date.now();
   const { supabase, itemId, apiKey, force = false, focus = "" } = params;
   log(
     "info",
     "agent_start",
-    { agent: "course_reel_director", itemId, force, hasFocus: Boolean(focus) },
+    { agent: "course_reel_director", itemId, force },
     { traceId: params.traceId },
   );
 
@@ -273,7 +204,7 @@ export async function generateCourseReel(params: {
 
   const systemPrompt = `${courseReelSkillMd}\n\n${JSON_SHAPE_EXAMPLE}`;
   const focusInstruction = focus.trim()
-    ? `\nSpecial learner focus angle: "${focus.trim()}"\n`
+    ? `\nSpecial angle: "${focus.trim()}"\n`
     : "";
 
   const userPrompt = `Subject: ${subject}
@@ -282,76 +213,80 @@ Lesson Title: ${item.title}
 Summary: ${item.detail ?? ""}
 ${focusInstruction}
 Source Lesson Material:
-${item.content.slice(0, 9500)}
+${item.content.slice(0, 4800)}
 
-Direct a crisp 6 to 7 scene interactive course episode grounded in this lesson, including concrete visualQuery terms for realistic photographic/diagram backdrops and realistic sceneObject props.`;
+Output ONLY raw valid JSON matching the schema starting with { and ending with }. Create 5 to 6 tight, rich visual scenes with realistic sceneObject props.`;
 
   const gateway = createAiGatewayProvider(apiKey);
-  const model = gateway(getAiModelName());
+  const modelName = getAiModelName();
+  const model = gateway(modelName);
+  const providerOptions = getAiProviderOptions(modelName, "fast");
 
-  let generatedReel: LessonReel | null = null;
-
-  try {
-    const res = await generateObject({
-      model,
-      system: systemPrompt,
-      prompt: userPrompt,
-      schema: LessonReelSchema,
-    });
-    generatedReel = normalizeLessonReel(res.object);
-  } catch (err) {
-    log("warn", "course_reel_generate_object_failed", { error: String(err) }, { traceId: params.traceId });
-  }
-
-  if (!generatedReel) {
-    try {
-      const textRes = await generateText({
-        model,
-        system: systemPrompt,
-        prompt: `${userPrompt}\n\nReturn ONLY raw JSON starting with { and ending with }.`,
-      });
-      const parsedJson = extractReelJson(textRes.text);
-      generatedReel = normalizeLessonReel(parsedJson);
-    } catch (err) {
-      log("warn", "course_reel_generate_text_failed", { error: String(err) }, { traceId: params.traceId });
-    }
-  }
-
-  if (!generatedReel) {
-    return {
-      success: false,
-      error: "Could not prepare the lesson video right now.",
-    };
-  }
-
-  // Enrich scenes with real photographic / diagram visuals in parallel (best-effort)
-  const existingLessonImages = Array.isArray(item.images)
+  // Run fast Tavily image search IN PARALLEL with LLM storyboard generation (zero extra image latency)
+  const existingImages = Array.isArray(item.images)
     ? (item.images as Array<{ url?: string }>)
         .map((img) => (typeof img?.url === "string" ? img.url : ""))
         .filter(isSafeVisualUrl)
     : [];
 
-  const enrichedScenes = await Promise.all(
-    generatedReel.scenes.map(async (scene, idx) => {
-      // Only fetch photos for scenes that benefit visually (title_hook, visual_story, diagram_flow, or first 3 scenes)
-      const wantsImage =
-        scene.kind === "title_hook" ||
-        scene.kind === "visual_story" ||
-        (idx < 4 && Boolean(scene.visualQuery));
+  const tavilyImagesPromise = process.env["TAVILY_API_KEY"]
+    ? tavilySearch(`${item.title} ${subject} diagram`, {
+        maxResults: 4,
+        includeImages: true,
+        depth: "basic",
+      })
+        .then((res) => res.images.map((i) => i.url).filter(isSafeVisualUrl))
+        .catch(() => [] as string[])
+    : Promise.resolve([] as string[]);
 
-      if (!wantsImage || scene.imageUrl) {
-        return scene;
-      }
-
-      const resolvedUrl = await resolveSceneImage(
-        scene.visualQuery || `${item.title} ${subject}`,
-        existingLessonImages,
-        idx,
+  const llmPromise = (async (): Promise<LessonReel | null> => {
+    try {
+      const textRes = await generateText({
+        model,
+        system: systemPrompt,
+        prompt: userPrompt,
+        maxRetries: 1,
+        abortSignal: AbortSignal.timeout(22000),
+        ...(providerOptions ? { providerOptions } : {}),
+      });
+      const parsedJson = extractReelJson(textRes.text);
+      return normalizeLessonReel(parsedJson);
+    } catch (err) {
+      log(
+        "warn",
+        "course_reel_llm_failed",
+        { error: String(err), model: modelName },
+        { traceId: params.traceId },
       );
+      return null;
+    }
+  })();
 
-      return resolvedUrl ? { ...scene, imageUrl: resolvedUrl } : scene;
-    }),
-  );
+  const [generatedReel, tavilyImagePool] = await Promise.all([
+    llmPromise,
+    tavilyImagesPromise,
+  ]);
+
+  if (!generatedReel) {
+    return {
+      success: false,
+      error: "Video generation timed out or failed. Tap Retry to try again.",
+    };
+  }
+
+  // Merge Tavily web visuals + lesson visuals into visual scenes
+  const imagePool = Array.from(new Set([...tavilyImagePool, ...existingImages]));
+  const enrichedScenes = generatedReel.scenes.map((scene, idx) => {
+    if (scene.imageUrl || imagePool.length === 0) return scene;
+    const wantsBackdrop =
+      scene.kind === "title_hook" ||
+      scene.kind === "visual_story" ||
+      scene.kind === "diagram_flow";
+    if (!wantsBackdrop) return scene;
+
+    const picked = imagePool[idx % imagePool.length];
+    return picked ? { ...scene, imageUrl: picked } : scene;
+  });
 
   const finalReel: LessonReel = {
     ...generatedReel,
@@ -373,6 +308,13 @@ Direct a crisp 6 to 7 scene interactive course episode grounded in this lesson, 
   } catch {
     // Graceful fallback
   }
+
+  log(
+    "info",
+    "course_reel_ready",
+    { itemId, durationMs: Date.now() - startedAt, scenes: finalReel.scenes.length, images: imagePool.length },
+    { traceId: params.traceId },
+  );
 
   return { success: true, reel: finalReel, cached: false };
 }

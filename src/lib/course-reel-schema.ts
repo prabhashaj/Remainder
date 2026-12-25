@@ -135,7 +135,59 @@ export function normalizeLessonReel(raw: unknown): LessonReel | null {
       })),
     };
   }
-  return null;
+
+  // Tolerant coercion for minor LLM omissions (missing badge/keyTakeaway or un-clamped numbers)
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  if (!Array.isArray(obj["scenes"]) || obj["scenes"].length < 3) return null;
+
+  const coercedScenes = obj["scenes"].slice(0, 10).map((s, idx) => {
+    const rec = s && typeof s === "object" ? (s as Record<string, unknown>) : {};
+    const title = typeof rec["title"] === "string" && rec["title"].trim() ? rec["title"].trim() : `Part ${idx + 1}`;
+    const narration =
+      typeof rec["narration"] === "string" && rec["narration"].trim()
+        ? rec["narration"].trim()
+        : title;
+    const rawDuration = typeof rec["durationSeconds"] === "number" ? rec["durationSeconds"] : undefined;
+    const rawCorrect = typeof rec["correctIndex"] === "number" ? Math.max(0, Math.min(5, Math.round(rec["correctIndex"]))) : undefined;
+    return {
+      ...rec,
+      id: typeof rec["id"] === "string" && rec["id"].trim() ? rec["id"].trim() : `scene-${idx + 1}`,
+      badge: typeof rec["badge"] === "string" && rec["badge"].trim() ? rec["badge"].trim() : `Scene ${idx + 1}`,
+      title,
+      narration,
+      keyTakeaway:
+        typeof rec["keyTakeaway"] === "string" && rec["keyTakeaway"].trim()
+          ? rec["keyTakeaway"].trim()
+          : title,
+      ...(rawDuration !== undefined ? { durationSeconds: Math.max(4, Math.min(60, rawDuration)) } : {}),
+      ...(rawCorrect !== undefined ? { correctIndex: rawCorrect } : {}),
+    };
+  });
+
+  const retry = LessonReelSchema.safeParse({
+    title: typeof obj["title"] === "string" && obj["title"].trim() ? obj["title"].trim() : "Lesson Walkthrough",
+    subtitle:
+      typeof obj["subtitle"] === "string" && obj["subtitle"].trim()
+        ? obj["subtitle"].trim()
+        : "Interactive visual lesson overview",
+    targetMinutes:
+      typeof obj["targetMinutes"] === "number"
+        ? Math.max(1, Math.min(15, obj["targetMinutes"]))
+        : 3,
+    scenes: coercedScenes,
+  });
+
+  if (!retry.success) return null;
+
+  return {
+    ...retry.data,
+    scenes: retry.data.scenes.map((scene, idx) => ({
+      ...scene,
+      id: scene.id || `scene-${idx + 1}`,
+      durationSeconds: estimateSceneDuration(scene),
+    })),
+  };
 }
 
 /** Extract JSON payload from raw markdown or text response. */

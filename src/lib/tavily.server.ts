@@ -51,6 +51,7 @@ async function searchDuckDuckGoFallback(query: string, limit = 5): Promise<WebRe
   try {
     const url = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
     const res = await fetch(url, {
+      signal: AbortSignal.timeout(4000),
       headers: {
         "User-Agent":
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -122,6 +123,7 @@ export async function tavilySearch(
     try {
       const res = await fetch("https://api.tavily.com/search", {
         method: "POST",
+        signal: AbortSignal.timeout(4500),
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${key}`,
