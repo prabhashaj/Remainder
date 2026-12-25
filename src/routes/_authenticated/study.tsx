@@ -409,7 +409,7 @@ function StudyPlacePage() {
           .
         </p>
 
-        <div className="card-soft mt-4 flex flex-wrap items-center gap-2 p-4">
+        <div className="card-soft mt-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 p-4">
           <input
             ref={fileRef}
             type="file"
@@ -423,7 +423,7 @@ function StudyPlacePage() {
           />
           <Button
             variant="secondary"
-            className="press gap-1.5 rounded-2xl"
+            className="press gap-1.5 rounded-2xl w-full sm:w-auto"
             onClick={() => fileRef.current?.click()}
             disabled={uploading}
           >
@@ -438,16 +438,16 @@ function StudyPlacePage() {
             value={linkTitle}
             onChange={(e) => setLinkTitle(e.target.value)}
             placeholder="Title (optional)"
-            className="w-44 rounded-2xl"
+            className="w-full sm:w-44 rounded-2xl"
           />
           <Input
             value={linkUrl}
             onChange={(e) => setLinkUrl(e.target.value)}
             placeholder="Paste a video or article link…"
-            className="min-w-48 flex-1 rounded-2xl"
+            className="w-full sm:min-w-48 sm:flex-1 rounded-2xl"
           />
           <Button
-            className="press gap-1.5 rounded-2xl"
+            className="press gap-1.5 rounded-2xl w-full sm:w-auto"
             onClick={() => linkUrl.trim() && addLink.mutate()}
             disabled={addLink.isPending}
           >

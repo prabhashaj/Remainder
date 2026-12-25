@@ -35,7 +35,6 @@ import {
   forkSharedConversation,
   type SharedConversation,
 } from "@/lib/db";
-import { THEMES } from "@/lib/themes";
 
 export const Route = createFileRoute("/share/$token")({
   head: () => ({
@@ -137,8 +136,7 @@ function SharedConversationPage() {
   }
 
   function toggleTheme() {
-    const isDark = theme === "obsidian" || theme === "emerald" || theme === "velvet" || theme === "sapphire";
-    setTheme(isDark ? "blush" : "obsidian");
+    setTheme(theme === "obsidian" ? "butter" : "obsidian");
   }
 
   if (isLoading) {
@@ -211,7 +209,7 @@ function SharedConversationPage() {
             aria-label="Toggle theme"
             className="rounded-xl text-muted-foreground"
           >
-            {theme === "obsidian" || theme === "emerald" || theme === "velvet" || theme === "sapphire" ? (
+            {theme === "obsidian" ? (
               <Sun className="size-4" />
             ) : (
               <Moon className="size-4" />

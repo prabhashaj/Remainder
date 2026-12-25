@@ -12,12 +12,15 @@ import {
   LogOut,
   MessageCircle,
   MessagesSquare,
+  Moon,
   Notebook,
   Plus,
   Search,
   Settings,
   Sparkle,
+  Sparkles,
   Star,
+  Sun,
   Target,
   Timer,
   Trash2,
@@ -35,6 +38,7 @@ import {
   useFocusTimer,
 } from "@/components/focus-timer";
 import { RemiDock } from "@/components/remi-dock";
+import { useTheme } from "@/components/theme-provider";
 import { TopicProvider } from "@/lib/topic-context";
 import { isSubscriptionPremium } from "@/lib/limits";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -103,6 +107,7 @@ const MAX_SIDEBAR = 420;
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(256);
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   useEffect(() => {
     const stored = Number(window.localStorage.getItem(SIDEBAR_WIDTH_KEY));
@@ -125,6 +130,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const hideMobileDockBar =
+    pathname.startsWith("/conversation") ||
+    pathname.startsWith("/lesson") ||
+    pathname.startsWith("/page") ||
+    pathname.startsWith("/material") ||
+    pathname.startsWith("/onboarding");
+
+  const mobilePageTitle =
+    navItems.find((item) => pathname === item.to)?.title ??
+    (pathname.startsWith("/study")
+      ? "Study Place"
+      : pathname.startsWith("/conversation")
+        ? "Remi AI"
+        : pathname.startsWith("/settings")
+          ? "Settings"
+          : pathname.startsWith("/pricing")
+            ? "Upgrade"
+            : pathname.startsWith("/activity")
+              ? "Activity"
+              : "Remispace");
+
   return (
     <FocusTimerProvider>
       <TopicProvider>
@@ -133,13 +159,33 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <WorkspaceSidebar />
             <SidebarResizer width={sidebarWidth} onWidth={persistWidth} />
             <SidebarInset className="bg-background flex flex-col min-h-screen">
-              <header className="sticky top-0 z-20 flex h-14 sm:h-16 items-center gap-2 border-b border-border/70 bg-background/80 px-3 backdrop-blur">
+              <header className="sticky top-0 z-20 flex h-14 sm:h-16 items-center gap-1.5 sm:gap-2 border-b border-border/70 bg-background/85 px-3 sm:px-4 backdrop-blur-xl">
                 {/* Top Left: Sidebar Toggle */}
-                <SidebarTrigger className="size-9 sm:size-10 rounded-xl [&>svg]:size-5" />
+                <SidebarTrigger className="size-9 sm:size-10 rounded-xl [&>svg]:size-5 shrink-0" />
 
-                {/* Search button (compact on mobile, labeled on desktop) */}
+                {/* Mobile Title */}
+                <span className="font-display text-sm font-bold truncate md:hidden">
+                  {mobilePageTitle}
+                </span>
+
+                {/* Desktop Search pill with shortcut hint */}
                 <Button
                   variant="secondary"
+                  onClick={() => setPaletteOpen(true)}
+                  className="ml-1 hidden h-10 gap-2.5 rounded-2xl px-3.5 text-muted-foreground hover:text-foreground sm:inline-flex"
+                >
+                  <Search className="size-4.5" />
+                  <span className="text-sm font-medium">Search</span>
+                  <kbd className="hidden lg:inline-flex items-center rounded-md border border-border/70 bg-background/70 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                    ⌘K
+                  </kbd>
+                </Button>
+
+                <div className="flex-1" />
+
+                {/* Mobile Search Icon */}
+                <Button
+                  variant="ghost"
                   size="icon"
                   onClick={() => setPaletteOpen(true)}
                   aria-label="Search workspace"
@@ -147,47 +193,94 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 >
                   <Search className="size-4.5" />
                 </Button>
-                <Button
-                  variant="secondary"
-                  onClick={() => setPaletteOpen(true)}
-                  className="ml-1 hidden h-10 gap-2 rounded-2xl px-3.5 text-muted-foreground sm:inline-flex"
-                >
-                  <Search className="size-5" />
-                  <span className="text-base">Search</span>
-                </Button>
 
-                <div className="flex-1" />
-
-                {/* Study Place Button - beside Profile Button */}
+                {/* Study Place Button - Desktop & Tablet */}
                 <Button
                   variant="secondary"
                   asChild
-                  className="h-9 sm:h-10 gap-1.5 sm:gap-2 rounded-xl sm:rounded-2xl px-2.5 sm:px-3.5 text-muted-foreground hover:text-foreground"
+                  className="hidden md:inline-flex h-10 gap-2 rounded-2xl px-3.5 text-muted-foreground hover:text-foreground"
                 >
                   <Link to="/study">
-                    <BookOpen className="size-4.5 sm:size-5" />
-                    <span className="text-xs sm:text-base font-medium">Study Place</span>
+                    <BookOpen className="size-4.5" />
+                    <span className="text-sm font-medium">Study Place</span>
                   </Link>
                 </Button>
 
-                {/* Focus Timer (available on both mobile and desktop) */}
+                {/* Focus Timer */}
                 <div>
                   <FocusTimerButton />
                 </div>
+
+                {/* Light / Dark Mode Toggle */}
+                <ThemeToggleButton />
 
                 {/* Top Right: Profile Button */}
                 <AccountMenu />
               </header>
 
-              <main className="flex-1 min-h-0 flex flex-col">{children}</main>
+              <main className={`flex-1 min-h-0 flex flex-col ${hideMobileDockBar ? "" : "pb-20 md:pb-0"}`}>
+                {children}
+              </main>
             </SidebarInset>
           </div>
+          {!hideMobileDockBar && <MobileBottomNav pathname={pathname} />}
           <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
           <FocusTimerChip />
           <RemiDock />
         </SidebarProvider>
       </TopicProvider>
     </FocusTimerProvider>
+  );
+}
+
+function MobileBottomNav({ pathname }: { pathname: string }) {
+  const items = [
+    { title: "Today", to: "/dashboard", icon: LayoutDashboard, match: (p: string) => p === "/dashboard" },
+    { title: "Tasks", to: "/tasks", icon: ListChecks, match: (p: string) => p === "/tasks" },
+    { title: "Ask Remi", to: "/conversation", icon: Sparkles, match: (p: string) => p.startsWith("/conversation"), accent: true },
+    { title: "Roadmaps", to: "/roadmaps", icon: Compass, match: (p: string) => p.startsWith("/roadmap") },
+    { title: "Study", to: "/study", icon: BookOpen, match: (p: string) => p === "/study" || p === "/library" },
+  ] as const;
+
+  return (
+    <nav
+      aria-label="Mobile navigation"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-border/70 bg-background/92 backdrop-blur-xl pb-[env(safe-area-inset-bottom)] md:hidden"
+    >
+      <div className="mx-auto grid h-16 max-w-md grid-cols-5 items-center px-1.5">
+        {items.map((item) => {
+          const active = item.match(pathname);
+          const isAccent = "accent" in item && item.accent;
+          return (
+            <Link
+              key={item.to}
+              to={item.to}
+              {...(item.to === "/conversation" ? { search: {} } : {})}
+              className={`press flex flex-col items-center justify-center gap-0.5 rounded-2xl py-1.5 text-[10px] font-medium transition-all ${
+                isAccent
+                  ? "text-primary"
+                  : active
+                    ? "text-foreground font-semibold"
+                    : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <span
+                className={`flex size-8 items-center justify-center rounded-xl transition-all ${
+                  isAccent
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : active
+                      ? "bg-primary/15 text-primary"
+                      : ""
+                }`}
+              >
+                <item.icon className="size-4.5" />
+              </span>
+              <span className="truncate leading-none mt-0.5">{item.title}</span>
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
   );
 }
 
@@ -421,6 +514,23 @@ function PageTreeItem({
           />
         ))}
     </>
+  );
+}
+
+function ThemeToggleButton() {
+  const { isDark, toggleTheme } = useTheme();
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      onClick={toggleTheme}
+      aria-label={isDark ? "Switch to light mode (Butter)" : "Switch to dark mode (Obsidian Gold)"}
+      title={isDark ? "Light mode (Butter)" : "Dark mode (Obsidian Gold)"}
+      className="size-9 sm:size-10 rounded-xl sm:rounded-2xl text-muted-foreground hover:text-foreground"
+    >
+      {isDark ? <Sun className="size-4.5 sm:size-5 text-primary" /> : <Moon className="size-4.5 sm:size-5" />}
+    </Button>
   );
 }
 

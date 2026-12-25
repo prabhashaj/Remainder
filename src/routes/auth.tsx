@@ -224,7 +224,7 @@ function AuthPage() {
   }
 
   return (
-    <main className="landing-root relative flex min-h-screen items-center justify-center bg-[#020b08] text-zinc-100 px-4 py-12 selection:bg-emerald-500/30 font-sans overflow-hidden">
+    <main className="landing-root relative flex min-h-screen items-center justify-center bg-[#09090c] text-zinc-100 px-4 py-12 selection:bg-amber-500/30 font-sans overflow-hidden">
       {/* Background Mesh Grid & Ambient Glows */}
       <div className="absolute inset-0 hero-grid-pattern opacity-50 pointer-events-none [mask-image:radial-gradient(ellipse_60%_50%_at_50%_50%,#000_70%,transparent_100%)]" />
       <div className="orb orb-primary w-[600px] h-[600px] -top-40 -left-40 animate-float pointer-events-none" />
@@ -235,7 +235,7 @@ function AuthPage() {
       <div
         className="orb w-[450px] h-[450px] top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 animate-float pointer-events-none"
         style={{
-          background: "radial-gradient(circle, rgba(16, 185, 129, 0.12) 0%, rgba(20, 184, 166, 0.04) 50%, transparent 75%)",
+          background: "radial-gradient(circle, rgba(245, 158, 11, 0.12) 0%, rgba(217, 119, 6, 0.04) 50%, transparent 75%)",
           animationDelay: "1s",
         }}
       />
@@ -243,9 +243,9 @@ function AuthPage() {
       {/* Back to Home Button - Fixed to Top-Left of Viewport */}
       <Link
         to="/"
-        className="fixed top-6 left-6 sm:top-8 sm:left-8 z-50 flex items-center gap-2 rounded-full border border-emerald-500/30 bg-[#061914]/90 px-4 py-2 text-xs sm:text-sm font-medium text-zinc-300 shadow-xl backdrop-blur-xl transition-all duration-200 hover:border-emerald-400/60 hover:text-white hover:-translate-y-0.5 active:translate-y-0.5 group"
+        className="fixed top-6 left-6 sm:top-8 sm:left-8 z-50 flex items-center gap-2 rounded-full border border-amber-500/30 bg-[#111117]/90 px-4 py-2 text-xs sm:text-sm font-medium text-zinc-300 shadow-xl backdrop-blur-xl transition-all duration-200 hover:border-amber-400/60 hover:text-white hover:-translate-y-0.5 active:translate-y-0.5 group"
       >
-        <ArrowLeft className="size-4 transition-transform group-hover:-translate-x-0.5 text-emerald-400" />
+        <ArrowLeft className="size-4 transition-transform group-hover:-translate-x-0.5 text-amber-400" />
         <span>Back to home</span>
       </Link>
 
@@ -258,21 +258,21 @@ function AuthPage() {
           >
             <RemispaceBrand size="lg" className="text-white" iconClassName="group-hover:scale-105 transition-transform" />
           </Link>
-          <p className="text-xs text-emerald-200/60 font-medium">
+          <p className="text-xs text-amber-200/60 font-medium">
             Your calm AI sanctuary for deep synthesis & structured learning
           </p>
         </div>
 
         {/* Auth Card */}
-        <div className="relative rounded-3xl border border-emerald-500/25 bg-[#061914]/95 p-6 sm:p-8 shadow-2xl backdrop-blur-2xl transition-all duration-300">
+        <div className="relative rounded-3xl border border-amber-500/25 bg-[#111117]/95 p-6 sm:p-8 shadow-2xl backdrop-blur-2xl transition-all duration-300">
           {sentConfirmation ? (
             <div className="space-y-4 text-center py-4 animate-in fade-in zoom-in-95 duration-200">
-              <div className="mx-auto size-14 rounded-2xl bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center text-emerald-300 shadow-md">
-                <CheckCircle2 className="size-7 text-emerald-400" />
+              <div className="mx-auto size-14 rounded-2xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center text-amber-300 shadow-md">
+                <CheckCircle2 className="size-7 text-amber-400" />
               </div>
               <h2 className="font-display text-xl font-bold text-white">Check your email</h2>
               <p className="text-sm leading-relaxed text-zinc-300">
-                We sent a confirmation link to <span className="font-semibold text-emerald-300">{email}</span>. Click
+                We sent a confirmation link to <span className="font-semibold text-amber-300">{email}</span>. Click
                 the link to activate your account and start learning.
               </p>
               <div className="pt-3">
@@ -282,7 +282,7 @@ function AuthPage() {
                     setSentConfirmation(false);
                     setTab("signin");
                   }}
-                  className="btn-shimmer inline-flex items-center justify-center rounded-xl bg-emerald-400 hover:bg-emerald-300 px-6 py-2.5 text-xs font-bold text-zinc-950 shadow-md transition-all hover:-translate-y-0.5 active:translate-y-0.5 cursor-pointer"
+                  className="btn-shimmer inline-flex items-center justify-center rounded-xl bg-amber-400 hover:bg-amber-300 px-6 py-2.5 text-xs font-bold text-zinc-950 shadow-md transition-all hover:-translate-y-0.5 active:translate-y-0.5 cursor-pointer"
                 >
                   Return to sign in
                 </button>
@@ -290,12 +290,12 @@ function AuthPage() {
             </div>
           ) : resetEmailSent ? (
             <div className="space-y-4 text-center py-4 animate-in fade-in zoom-in-95 duration-200">
-              <div className="mx-auto size-14 rounded-2xl bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center text-emerald-300 shadow-md">
-                <Mail className="size-7 text-emerald-400" />
+              <div className="mx-auto size-14 rounded-2xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center text-amber-300 shadow-md">
+                <Mail className="size-7 text-amber-400" />
               </div>
               <h2 className="font-display text-xl font-bold text-white">Password reset link sent</h2>
               <p className="text-sm leading-relaxed text-zinc-300">
-                If an account exists for <span className="font-semibold text-emerald-300">{email}</span>, you will
+                If an account exists for <span className="font-semibold text-amber-300">{email}</span>, you will
                 receive instructions shortly.
               </p>
               <div className="pt-3">
@@ -305,7 +305,7 @@ function AuthPage() {
                     setResetEmailSent(false);
                     setTab("signin");
                   }}
-                  className="btn-shimmer inline-flex items-center justify-center rounded-xl bg-emerald-400 hover:bg-emerald-300 px-6 py-2.5 text-xs font-bold text-zinc-950 shadow-md transition-all hover:-translate-y-0.5 active:translate-y-0.5 cursor-pointer"
+                  className="btn-shimmer inline-flex items-center justify-center rounded-xl bg-amber-400 hover:bg-amber-300 px-6 py-2.5 text-xs font-bold text-zinc-950 shadow-md transition-all hover:-translate-y-0.5 active:translate-y-0.5 cursor-pointer"
                 >
                   Back to Sign In
                 </button>
@@ -315,12 +315,12 @@ function AuthPage() {
             <>
               {/* Segmented Switcher (Sign in / Create Account) */}
               {tab !== "forgot" ? (
-                <div className="grid grid-cols-2 rounded-2xl bg-[#03130c] p-1 border border-emerald-500/20 mb-6">
+                <div className="grid grid-cols-2 rounded-2xl bg-[#0e0e13] p-1 border border-amber-500/20 mb-6">
                   <button
                     type="button"
                     onClick={() => setTab("signin")}
                     className={`rounded-xl py-2.5 text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer ${tab === "signin"
-                        ? "bg-emerald-400 text-zinc-950 font-bold shadow-md"
+                        ? "bg-amber-400 text-zinc-950 font-bold shadow-md"
                         : "text-zinc-400 hover:text-zinc-200"
                       }`}
                   >
@@ -330,7 +330,7 @@ function AuthPage() {
                     type="button"
                     onClick={() => setTab("signup")}
                     className={`rounded-xl py-2.5 text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer ${tab === "signup"
-                        ? "bg-emerald-400 text-zinc-950 font-bold shadow-md"
+                        ? "bg-amber-400 text-zinc-950 font-bold shadow-md"
                         : "text-zinc-400 hover:text-zinc-200"
                       }`}
                   >
@@ -338,15 +338,15 @@ function AuthPage() {
                   </button>
                 </div>
               ) : (
-                <div className="mb-6 flex items-center justify-between border-b border-emerald-500/20 pb-4">
+                <div className="mb-6 flex items-center justify-between border-b border-amber-500/20 pb-4">
                   <div className="flex items-center gap-2 text-white font-semibold text-base">
-                    <KeyRound className="size-4 text-emerald-400" />
+                    <KeyRound className="size-4 text-amber-400" />
                     <span>Reset Password</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setTab("signin")}
-                    className="text-xs text-emerald-400 hover:text-emerald-300 underline underline-offset-4 cursor-pointer"
+                    className="text-xs text-amber-400 hover:text-amber-300 underline underline-offset-4 cursor-pointer"
                   >
                     Back to Sign In
                   </button>
@@ -361,7 +361,7 @@ function AuthPage() {
                       Email Address
                     </label>
                     <div className="relative">
-                      <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-emerald-400/70">
+                      <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-amber-400/70">
                         <Mail className="size-4" />
                       </div>
                       <input
@@ -373,7 +373,7 @@ function AuthPage() {
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="you@example.com"
-                        className="w-full h-11 rounded-xl border border-emerald-500/25 bg-[#03130c] pl-10 pr-3.5 text-sm text-white placeholder:text-zinc-500 transition-all hover:border-emerald-500/40 focus:border-emerald-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-400/25"
+                        className="w-full h-11 rounded-xl border border-amber-500/25 bg-[#0e0e13] pl-10 pr-3.5 text-sm text-white placeholder:text-zinc-500 transition-all hover:border-amber-500/40 focus:border-amber-400 focus:outline-hidden focus:ring-2 focus:ring-amber-400/25"
                       />
                     </div>
                   </div>
@@ -386,13 +386,13 @@ function AuthPage() {
                       <button
                         type="button"
                         onClick={() => setTab("forgot")}
-                        className="text-xs font-medium text-emerald-400 hover:text-emerald-300 transition-colors cursor-pointer"
+                        className="text-xs font-medium text-amber-400 hover:text-amber-300 transition-colors cursor-pointer"
                       >
                         Forgot password?
                       </button>
                     </div>
                     <div className="relative">
-                      <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-emerald-400/70">
+                      <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-amber-400/70">
                         <Lock className="size-4" />
                       </div>
                       <input
@@ -404,7 +404,7 @@ function AuthPage() {
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="Enter your password"
-                        className="w-full h-11 rounded-xl border border-emerald-500/25 bg-[#03130c] pl-10 pr-10 text-sm text-white placeholder:text-zinc-500 transition-all hover:border-emerald-500/40 focus:border-emerald-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-400/25"
+                        className="w-full h-11 rounded-xl border border-amber-500/25 bg-[#0e0e13] pl-10 pr-10 text-sm text-white placeholder:text-zinc-500 transition-all hover:border-amber-500/40 focus:border-amber-400 focus:outline-hidden focus:ring-2 focus:ring-amber-400/25"
                       />
                       <button
                         type="button"
@@ -420,7 +420,7 @@ function AuthPage() {
                   <button
                     type="submit"
                     disabled={busy}
-                    className="btn-shimmer w-full h-11.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-zinc-950 font-bold text-sm shadow-lg transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0.5 disabled:opacity-60 cursor-pointer mt-3 flex items-center justify-center gap-2"
+                    className="btn-shimmer w-full h-11.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold text-sm shadow-lg transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0.5 disabled:opacity-60 cursor-pointer mt-3 flex items-center justify-center gap-2"
                   >
                     {busy ? (
                       <>
@@ -457,7 +457,7 @@ function AuthPage() {
                       Full Name
                     </label>
                     <div className="relative">
-                      <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-emerald-400/70">
+                      <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-amber-400/70">
                         <User className="size-4" />
                       </div>
                       <input
@@ -468,7 +468,7 @@ function AuthPage() {
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         placeholder="e.g. Marie Curie"
-                        className="w-full h-11 rounded-xl border border-emerald-500/25 bg-[#03130c] pl-10 pr-3.5 text-sm text-white placeholder:text-zinc-500 transition-all hover:border-emerald-500/40 focus:border-emerald-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-400/25"
+                        className="w-full h-11 rounded-xl border border-amber-500/25 bg-[#0e0e13] pl-10 pr-3.5 text-sm text-white placeholder:text-zinc-500 transition-all hover:border-amber-500/40 focus:border-amber-400 focus:outline-hidden focus:ring-2 focus:ring-amber-400/25"
                       />
                     </div>
                   </div>
@@ -478,7 +478,7 @@ function AuthPage() {
                       Email Address
                     </label>
                     <div className="relative">
-                      <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-emerald-400/70">
+                      <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-amber-400/70">
                         <Mail className="size-4" />
                       </div>
                       <input
@@ -490,7 +490,7 @@ function AuthPage() {
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="you@example.com"
-                        className="w-full h-11 rounded-xl border border-emerald-500/25 bg-[#03130c] pl-10 pr-3.5 text-sm text-white placeholder:text-zinc-500 transition-all hover:border-emerald-500/40 focus:border-emerald-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-400/25"
+                        className="w-full h-11 rounded-xl border border-amber-500/25 bg-[#0e0e13] pl-10 pr-3.5 text-sm text-white placeholder:text-zinc-500 transition-all hover:border-amber-500/40 focus:border-amber-400 focus:outline-hidden focus:ring-2 focus:ring-amber-400/25"
                       />
                     </div>
                   </div>
@@ -505,7 +505,7 @@ function AuthPage() {
                           id="signup-country-code"
                           value={countryCode}
                           onChange={(e) => setCountryCode(e.target.value)}
-                          className="w-full h-11 rounded-xl border border-emerald-500/25 bg-[#03130c] px-2.5 text-xs sm:text-sm text-white transition-all hover:border-emerald-500/40 focus:border-emerald-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-400/25 cursor-pointer"
+                          className="w-full h-11 rounded-xl border border-amber-500/25 bg-[#0e0e13] px-2.5 text-xs sm:text-sm text-white transition-all hover:border-amber-500/40 focus:border-amber-400 focus:outline-hidden focus:ring-2 focus:ring-amber-400/25 cursor-pointer"
                           aria-label="Country Code"
                         >
                           {COUNTRY_CODES.map((c) => (
@@ -516,7 +516,7 @@ function AuthPage() {
                         </select>
                       </div>
                       <div className="relative flex-1">
-                        <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-emerald-400/70">
+                        <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-amber-400/70">
                           <Phone className="size-4" />
                         </div>
                         <input
@@ -528,7 +528,7 @@ function AuthPage() {
                           value={phone}
                           onChange={(e) => setPhone(e.target.value)}
                           placeholder="e.g. 98765 43210"
-                          className="w-full h-11 rounded-xl border border-emerald-500/25 bg-[#03130c] pl-10 pr-3.5 text-sm text-white placeholder:text-zinc-500 transition-all hover:border-emerald-500/40 focus:border-emerald-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-400/25"
+                          className="w-full h-11 rounded-xl border border-amber-500/25 bg-[#0e0e13] pl-10 pr-3.5 text-sm text-white placeholder:text-zinc-500 transition-all hover:border-amber-500/40 focus:border-amber-400 focus:outline-hidden focus:ring-2 focus:ring-amber-400/25"
                         />
                       </div>
                     </div>
@@ -542,7 +542,7 @@ function AuthPage() {
                       <span className="text-[11px] text-zinc-400">min 6 chars</span>
                     </div>
                     <div className="relative">
-                      <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-emerald-400/70">
+                      <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-amber-400/70">
                         <Lock className="size-4" />
                       </div>
                       <input
@@ -555,7 +555,7 @@ function AuthPage() {
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="Create a strong password"
-                        className="w-full h-11 rounded-xl border border-emerald-500/25 bg-[#03130c] pl-10 pr-10 text-sm text-white placeholder:text-zinc-500 transition-all hover:border-emerald-500/40 focus:border-emerald-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-400/25"
+                        className="w-full h-11 rounded-xl border border-amber-500/25 bg-[#0e0e13] pl-10 pr-10 text-sm text-white placeholder:text-zinc-500 transition-all hover:border-amber-500/40 focus:border-amber-400 focus:outline-hidden focus:ring-2 focus:ring-amber-400/25"
                       />
                       <button
                         type="button"
@@ -571,7 +571,7 @@ function AuthPage() {
                   <button
                     type="submit"
                     disabled={busy}
-                    className="btn-shimmer w-full h-11.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-zinc-950 font-bold text-sm shadow-lg transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0.5 disabled:opacity-60 cursor-pointer mt-3 flex items-center justify-center gap-2"
+                    className="btn-shimmer w-full h-11.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold text-sm shadow-lg transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0.5 disabled:opacity-60 cursor-pointer mt-3 flex items-center justify-center gap-2"
                   >
                     {busy ? (
                       <>
@@ -596,7 +596,7 @@ function AuthPage() {
                       Email Address
                     </label>
                     <div className="relative">
-                      <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-emerald-400/70">
+                      <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-amber-400/70">
                         <Mail className="size-4" />
                       </div>
                       <input
@@ -608,7 +608,7 @@ function AuthPage() {
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="you@example.com"
-                        className="w-full h-11 rounded-xl border border-emerald-500/25 bg-[#03130c] pl-10 pr-3.5 text-sm text-white placeholder:text-zinc-500 transition-all hover:border-emerald-500/40 focus:border-emerald-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-400/25"
+                        className="w-full h-11 rounded-xl border border-amber-500/25 bg-[#0e0e13] pl-10 pr-3.5 text-sm text-white placeholder:text-zinc-500 transition-all hover:border-amber-500/40 focus:border-amber-400 focus:outline-hidden focus:ring-2 focus:ring-amber-400/25"
                       />
                     </div>
                   </div>
@@ -616,7 +616,7 @@ function AuthPage() {
                   <button
                     type="submit"
                     disabled={busy}
-                    className="btn-shimmer w-full h-11.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-zinc-950 font-bold text-sm shadow-lg transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0.5 disabled:opacity-60 cursor-pointer mt-3 flex items-center justify-center gap-2"
+                    className="btn-shimmer w-full h-11.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold text-sm shadow-lg transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0.5 disabled:opacity-60 cursor-pointer mt-3 flex items-center justify-center gap-2"
                   >
                     {busy ? (
                       <>
@@ -634,9 +634,9 @@ function AuthPage() {
               {tab !== "forgot" && (
                 <>
                   <div className="my-5 flex items-center gap-3 text-xs text-zinc-400">
-                    <span className="h-px flex-1 bg-emerald-500/20" />
+                    <span className="h-px flex-1 bg-amber-500/20" />
                     <span className="text-[11px] font-medium tracking-wider uppercase text-zinc-400">Or continue with</span>
-                    <span className="h-px flex-1 bg-emerald-500/20" />
+                    <span className="h-px flex-1 bg-amber-500/20" />
                   </div>
 
                   {/* Google Button */}
@@ -644,7 +644,7 @@ function AuthPage() {
                     type="button"
                     onClick={google}
                     disabled={busy}
-                    className="w-full h-11.5 rounded-xl border border-emerald-500/30 bg-[#092218] hover:bg-[#0f3325] hover:border-emerald-400/70 text-zinc-100 text-xs sm:text-sm font-semibold transition-all duration-200 flex items-center justify-center gap-3 hover:-translate-y-0.5 active:translate-y-0.5 cursor-pointer shadow-md"
+                    className="w-full h-11.5 rounded-xl border border-amber-500/30 bg-[#171510] hover:bg-[#231e14] hover:border-amber-400/70 text-zinc-100 text-xs sm:text-sm font-semibold transition-all duration-200 flex items-center justify-center gap-3 hover:-translate-y-0.5 active:translate-y-0.5 cursor-pointer shadow-md"
                   >
                     <svg className="size-4.5" viewBox="0 0 24 24">
                       <path

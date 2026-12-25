@@ -171,15 +171,15 @@ function RemiDockInner() {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Chat with Remi"
-        className="press fixed bottom-20 right-4 sm:bottom-6 sm:right-6 z-40 flex size-14 sm:size-15 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[0_18px_40px_-16px_hsl(var(--foreground)/0.5)] transition-transform hover:scale-105"
+        className="press fixed bottom-20 right-4 md:bottom-6 md:right-6 z-40 flex size-13 md:size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[0_18px_40px_-16px_hsl(var(--foreground)/0.5)] transition-transform hover:scale-105"
       >
-        <MessageCircle className="size-6 sm:size-7" />
+        <MessageCircle className="size-6" />
       </button>
     );
   }
 
   return (
-    <div className="fixed bottom-20 right-3 sm:bottom-6 sm:right-6 z-40 flex max-h-[min(78vh,760px)] w-[calc(100vw-1.5rem)] sm:w-[min(calc(100vw-2.5rem),480px)] flex-col overflow-hidden rounded-[28px] border border-border/70 bg-card/98 shadow-[0_24px_60px_-24px_hsl(var(--foreground)/0.4)] backdrop-blur">
+    <div className="fixed inset-x-2 bottom-20 top-16 sm:inset-auto sm:bottom-6 sm:right-6 z-40 flex sm:max-h-[min(78vh,760px)] sm:w-[min(calc(100vw-2.5rem),480px)] flex-col overflow-hidden rounded-[28px] border border-border/70 bg-card/98 shadow-[0_24px_60px_-24px_hsl(var(--foreground)/0.4)] backdrop-blur-xl animate-in fade-in slide-in-from-bottom-4 duration-200">
       <RemiHeader
         threadId={threadId}
         onNew={() => void startFresh()}
@@ -211,7 +211,7 @@ export function RemiPanel({ className = "" }: { className?: string }) {
 
   return (
     <section
-      className={`card-soft flex h-[460px] sm:h-[min(75vh,700px)] flex-col overflow-hidden p-0 ${className}`}
+      className={`card-soft flex h-[420px] sm:h-[min(68vh,660px)] flex-col overflow-hidden p-0 ${className}`}
     >
       <RemiHeader threadId={threadId} onNew={() => void startFresh()} />
       {threadId ? (

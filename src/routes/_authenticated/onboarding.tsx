@@ -108,15 +108,15 @@ function Onboarding() {
           <div>
             <h1 className="text-center font-display text-2xl font-bold">Pick your vibe</h1>
             <p className="mx-auto mt-2 max-w-sm text-center text-sm leading-relaxed text-muted-foreground">
-              Soft light and rich dark palettes. Click to select your vibe. You can change this anytime in Settings.
+              Choose Butter (Light) or Obsidian Gold (Dark). You can toggle this anytime.
             </p>
-            <div className="mt-6 grid grid-cols-2 gap-3 max-h-72 overflow-y-auto pr-1">
+            <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
               {THEMES.map((t) => (
                 <button
                   key={t.id}
                   type="button"
                   onClick={() => setTheme(t.id as ThemeId)}
-                  className={`press relative overflow-hidden rounded-2xl border p-3 text-left transition-all ${
+                  className={`press relative overflow-hidden rounded-2xl border p-4 text-left transition-all ${
                     theme === t.id ? "border-primary shadow-soft ring-2 ring-primary/30" : "border-border"
                   }`}
                 >
@@ -124,12 +124,13 @@ function Onboarding() {
                     {t.swatches.map((color) => (
                       <span
                         key={color}
-                        className="size-5 rounded-full"
+                        className="size-5 rounded-full border border-border/50"
                         style={{ backgroundColor: color }}
                       />
                     ))}
                   </span>
-                  <span className="mt-2 block text-sm font-medium">{t.name}</span>
+                  <span className="mt-3 block text-sm font-semibold">{t.name}</span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">{t.blurb}</span>
                   {theme === t.id && (
                     <Check className="absolute right-3 top-3 size-4 text-primary" aria-hidden />
                   )}

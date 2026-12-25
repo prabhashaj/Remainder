@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Check, Copy, ExternalLink, Mail, MessageSquareHeart, Moon, Send, Sun, Trash2, Type } from "lucide-react";
+import { Check, Copy, ExternalLink, Mail, MessageSquareHeart, Moon, Send, Sun, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -29,18 +29,18 @@ import {
   createMemory,
   deleteMemory,
 } from "@/lib/db";
-import { THEMES, FONTS, type ThemeId } from "@/lib/themes";
+import { THEMES } from "@/lib/themes";
 import { BillingSection } from "@/components/billing-section";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({
     meta: [
-      { title: "Settings & themes — Remispace" },
+      { title: "Settings — Remispace" },
       {
         name: "description",
-        content: "Choose your pastel theme, dark mode, name and reminder preferences.",
+        content: "Switch between light and dark mode, update your name and manage preferences.",
       },
-      { property: "og:title", content: "Settings & themes — Remispace" },
+      { property: "og:title", content: "Settings — Remispace" },
       { property: "og:description", content: "Personalize your Remispace workspace." },
     ],
   }),
@@ -49,7 +49,7 @@ export const Route = createFileRoute("/_authenticated/settings")({
 
 function SettingsPage() {
   const qc = useQueryClient();
-  const { theme, font, setTheme, setFont, previewTheme, previewFont } = useTheme();
+  const { isDark, toggleTheme } = useTheme();
   const { data: profile } = useQuery({ queryKey: ["profile"], queryFn: fetchProfile });
   const [name, setName] = useState("");
   const [newMemoryContent, setNewMemoryContent] = useState("");
@@ -94,8 +94,7 @@ function SettingsPage() {
     onError: (err: Error) => toast.error(err.message || "Failed to remove memory."),
   });
 
-  const lightThemes = THEMES.filter((t) => !t.isDark);
-  const darkThemes = THEMES.filter((t) => t.isDark);
+  const activeThemeDef = THEMES.find((t) => t.isDark === isDark) ?? THEMES[0]!;
 
   return (
     <div className="mx-auto max-w-4xl px-5 py-8 sm:px-8 space-y-6">
@@ -122,113 +121,49 @@ function SettingsPage() {
         </div>
       </section>
 
-      {/* Light Themes */}
+      {/* Appearance: Butter (Light) / Obsidian Gold (Dark) Toggle */}
       <section className="card-soft p-6">
-        <div className="flex items-center gap-2">
-          <Sun className="size-5 text-amber-500" />
-          <h2 className="font-display text-lg font-semibold">Soft Light Palettes</h2>
-        </div>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Click to select your preferred soft pastel workspace theme.
-        </p>
-        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {lightThemes.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTheme(t.id as ThemeId)}
-              className={`press relative overflow-hidden rounded-3xl border p-3 text-left transition-all ${
-                theme === t.id
-                  ? "border-primary shadow-soft ring-2 ring-primary/30"
-                  : "border-border hover:border-border/80"
-              }`}
-            >
-              <span className="flex gap-1.5">
-                {t.swatches.map((color) => (
-                  <span
-                    key={color}
-                    className="size-5 rounded-full border border-border/50"
-                    style={{ backgroundColor: color }}
-                  />
-                ))}
-              </span>
-              <span className="mt-2.5 block text-sm font-medium">{t.name}</span>
-              {theme === t.id && (
-                <Check className="absolute right-3 top-3 size-4 text-primary" aria-hidden />
-              )}
-            </button>
-          ))}
-        </div>
-      </section>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <span className="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary">
+              {isDark ? <Moon className="size-5" /> : <Sun className="size-5" />}
+            </span>
+            <div>
+              <h2 className="font-display text-lg font-semibold">Appearance</h2>
+              <p className="text-sm text-muted-foreground">
+                {isDark ? "Obsidian Gold (Dark mode)" : "Butter (Light mode)"} · Flow typography
+              </p>
+            </div>
+          </div>
 
-      {/* Dark Themes */}
-      <section className="card-soft p-6">
-        <div className="flex items-center gap-2">
-          <Moon className="size-5 text-indigo-400" />
-          <h2 className="font-display text-lg font-semibold">Rich Dark Palettes</h2>
-        </div>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Deep, immersive dark modes with luminous neon-pastel accents. Click to select.
-        </p>
-        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {darkThemes.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTheme(t.id as ThemeId)}
-              className={`press relative overflow-hidden rounded-3xl border p-4 text-left transition-all ${
-                theme === t.id
-                  ? "border-primary shadow-soft ring-2 ring-primary/30"
-                  : "border-border hover:border-border/80"
-              }`}
-            >
-              <span className="flex gap-2">
-                {t.swatches.map((color) => (
-                  <span
-                    key={color}
-                    className="size-6 rounded-full border border-white/20"
-                    style={{ backgroundColor: color }}
-                  />
-                ))}
-              </span>
-              <span className="mt-3 block font-display text-base font-semibold">{t.name}</span>
-              <span className="text-xs text-muted-foreground block mt-0.5">{t.blurb}</span>
-              {theme === t.id && (
-                <Check className="absolute right-4 top-4 size-4 text-primary" aria-hidden />
-              )}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {/* Typography */}
-      <section className="card-soft p-6">
-        <div className="flex items-center gap-2">
-          <Type className="size-5 text-primary" />
-          <h2 className="font-display text-lg font-semibold">Iconic Typography</h2>
-        </div>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Click to choose an iconic font aesthetic for your notes and workspace.
-        </p>
-        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {FONTS.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => setFont(f.id)}
-              className={`press relative rounded-3xl border p-4 text-left transition-all ${
-                font === f.id
-                  ? "border-primary shadow-soft ring-2 ring-primary/30"
-                  : "border-border hover:border-border/80"
-              }`}
-            >
-              <span className={`block text-xl font-medium ${f.fontClass}`}>{f.name}</span>
-              <span className="text-xs text-muted-foreground block mt-1">{f.blurb}</span>
-              {font === f.id && (
-                <Check className="absolute right-4 top-4 size-4 text-primary" aria-hidden />
-              )}
-            </button>
-          ))}
+          <Button
+            type="button"
+            variant="outline"
+            onClick={toggleTheme}
+            aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+            className="press gap-2 rounded-2xl px-4 py-2 font-medium"
+          >
+            <span className="flex gap-1">
+              {activeThemeDef.swatches.map((color) => (
+                <span
+                  key={color}
+                  className="size-3.5 rounded-full border border-border/60"
+                  style={{ backgroundColor: color }}
+                />
+              ))}
+            </span>
+            {isDark ? (
+              <>
+                <Sun className="size-4 text-primary" />
+                <span>Switch to Light (Butter)</span>
+              </>
+            ) : (
+              <>
+                <Moon className="size-4 text-primary" />
+                <span>Switch to Dark (Obsidian Gold)</span>
+              </>
+            )}
+          </Button>
         </div>
       </section>
 

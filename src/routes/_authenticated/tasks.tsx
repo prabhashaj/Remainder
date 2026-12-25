@@ -143,7 +143,7 @@ function TasksPage() {
       </div>
 
       <form
-        className="mt-5 flex flex-wrap gap-2"
+        className="mt-5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
         onSubmit={(e) => {
           e.preventDefault();
           if (title.trim()) add.mutate();
@@ -153,10 +153,10 @@ function TasksPage() {
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="What needs doing?"
-          className="min-w-48 flex-1 rounded-2xl"
+          className="col-span-2 h-11 sm:h-10 sm:min-w-48 sm:flex-1 rounded-2xl"
         />
         <Select value={priority} onValueChange={setPriority}>
-          <SelectTrigger className="w-32 rounded-2xl" aria-label="Priority">
+          <SelectTrigger className="w-full sm:w-32 rounded-2xl" aria-label="Priority">
             <SelectValue />
           </SelectTrigger>
           <SelectContent className="rounded-2xl">
@@ -171,9 +171,9 @@ function TasksPage() {
           type="date"
           value={due}
           onChange={(e) => setDue(e.target.value)}
-          className="w-40 rounded-2xl"
+          className="w-full sm:w-40 rounded-2xl"
         />
-        <Button type="submit" disabled={!title.trim() || add.isPending} className="press gap-1.5 rounded-2xl">
+        <Button type="submit" disabled={!title.trim() || add.isPending} className="col-span-2 sm:col-span-1 press gap-1.5 rounded-2xl h-10">
           <Plus className="size-4" /> Add
         </Button>
       </form>

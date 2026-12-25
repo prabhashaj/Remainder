@@ -163,7 +163,9 @@ function ConversationThread() {
           seed={seed}
           suggestions={[
             "Create a roadmap to learn Agentic AI",
-            "Explain what is photosynthesis",
+            "Explain quantum entanglement with simple analogies",
+            "Summarize my uploaded study materials",
+            "Help me plan my tasks and study goals for this week",
           ]}
           onSeedConsumed={() =>
             navigate({

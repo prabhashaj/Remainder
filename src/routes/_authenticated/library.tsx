@@ -428,7 +428,7 @@ function LibraryPage() {
           <Loader2 className="size-5 animate-spin" /> Loading resource library…
         </div>
       ) : filtered.length > 0 ? (
-        <div className="grid gap-4 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
+        <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
           {filtered.map((resource) => (
             <ResourceCard
               key={resource.id}
@@ -525,8 +525,8 @@ function ResourceCard({ resource, onDelete }: { resource: StudyResource; onDelet
           </div>
         )}
 
-        {/* Hover overlay with actions */}
-        <div className="absolute inset-0 flex items-center justify-center gap-2 bg-black/0 opacity-0 transition-all duration-200 group-hover:bg-black/40 group-hover:opacity-100">
+        {/* Hover overlay with actions (desktop) */}
+        <div className="hidden sm:flex absolute inset-0 items-center justify-center gap-2 bg-black/0 opacity-0 transition-all duration-200 group-hover:bg-black/40 group-hover:opacity-100">
           <Button
             asChild
             size="sm"
@@ -565,6 +565,26 @@ function ResourceCard({ resource, onDelete }: { resource: StudyResource; onDelet
           <span className="text-[11px] text-muted-foreground">
             {relativeDate(resource.created_at)}
           </span>
+        </div>
+        {/* Touch-friendly mobile actions */}
+        <div className="mt-2.5 flex sm:hidden items-center gap-2 pt-2 border-t border-border/50">
+          <Button asChild size="sm" variant="secondary" className="flex-1 h-8 rounded-xl text-xs font-semibold">
+            <Link to="/material/$resourceId" params={{ resourceId: resource.id }}>
+              Open
+            </Link>
+          </Button>
+          {resource.storage_path && (
+            <DownloadButton storagePath={resource.storage_path} title={resource.title} />
+          )}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Delete resource"
+            onClick={onDelete}
+            className="size-8 rounded-xl text-muted-foreground hover:text-destructive"
+          >
+            <Trash2 className="size-4" />
+          </Button>
         </div>
       </div>
     </article>

@@ -1389,33 +1389,57 @@ export function RemiChat({
             }
           >
             {messages.length === 0 && (
-              <div className={compact ? "py-4 text-center" : "py-8 sm:py-16 text-center px-2"}>
-                <img
-                  src={remiLogo}
-                  alt="Remi"
-                  width={compact ? 52 : 72}
-                  height={compact ? 52 : 72}
-                  className={compact ? "mx-auto size-12" : "mx-auto size-14 sm:size-20 drop-shadow-sm"}
-                />
-                <h1 className={`mt-3 sm:mt-4 font-display font-bold tracking-tight ${compact ? "text-lg" : "text-2xl sm:text-3xl"}`}>
+              <div className={compact ? "py-4 text-center" : "py-8 sm:py-14 text-center px-2"}>
+                <div className="relative mx-auto w-fit">
+                  <img
+                    src={remiLogo}
+                    alt="Remi"
+                    width={compact ? 52 : 72}
+                    height={compact ? 52 : 72}
+                    className={compact ? "mx-auto size-12" : "mx-auto size-14 sm:size-18 drop-shadow-sm"}
+                  />
+                </div>
+                {!compact && (
+                  <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-[11px] font-semibold text-primary">
+                    <Sparkles className="size-3" />
+                    <span>AI Learning Companion</span>
+                  </div>
+                )}
+                <h1 className={`mt-2.5 sm:mt-3 font-display font-bold tracking-tight ${compact ? "text-lg" : "text-2xl sm:text-3xl"}`}>
                   Hi, I'm Remi.
                 </h1>
-                <p className="mx-auto mt-2 max-w-sm sm:max-w-xl text-xs sm:text-base leading-relaxed text-muted-foreground">
-                  Your dedicated AI learning companion. Ask complex questions, build multi-phase roadmaps, generate rich notebooks with formulas, or plan your daily study rhythm.
+                <p className="mx-auto mt-1.5 max-w-sm sm:max-w-xl text-xs sm:text-sm leading-relaxed text-muted-foreground">
+                  Ask complex questions, generate structured roadmaps, craft formula-rich notebooks, or synthesize uploaded papers.
                 </p>
                 {suggestions.length > 0 && (
-                  <div className="mt-4 sm:mt-6 flex flex-wrap justify-center gap-1.5 sm:gap-2 max-w-2xl mx-auto">
-                    {suggestions.map((s) => (
-                      <button
-                        key={s}
-                        type="button"
-                        onClick={() => void submit(s)}
-                        className="press rounded-full border border-border/80 bg-card/70 px-3 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-sm font-medium text-muted-foreground transition-all hover:bg-muted hover:text-foreground hover:border-primary/40 shadow-xs"
-                      >
-                        {s}
-                      </button>
-                    ))}
-                  </div>
+                  compact ? (
+                    <div className="mt-4 flex flex-wrap justify-center gap-1.5 max-w-2xl mx-auto">
+                      {suggestions.map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={() => void submit(s)}
+                          className="press rounded-full border border-border/80 bg-card/80 px-3 py-1.5 text-xs font-medium text-muted-foreground transition-all hover:bg-muted hover:text-foreground hover:border-primary/40 shadow-xs"
+                        >
+                          {s}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-xl mx-auto text-left">
+                      {suggestions.map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={() => void submit(s)}
+                          className="press group flex items-center justify-between gap-2 rounded-2xl border border-border/75 bg-card/80 px-4 py-3 text-xs sm:text-sm font-medium text-foreground/90 transition-all hover:border-primary/40 hover:bg-muted/60 shadow-xs"
+                        >
+                          <span className="line-clamp-2">{s}</span>
+                          <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+                        </button>
+                      ))}
+                    </div>
+                  )
                 )}
               </div>
             )}
