@@ -455,7 +455,7 @@ function PageView() {
               >
                 <Minimize2 className="size-4 text-primary" />
                 <span className="hidden sm:inline font-medium text-xs">Exit Full Screen</span>
-                <kbd className="hidden sm:inline-block rounded border border-border/80 bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                <kbd className="hidden sm:inline-block rounded border border-border/80 bg-muted px-1.5 py-0.5 text-[12.5px] text-muted-foreground">
                   Esc
                 </kbd>
               </Button>
@@ -474,7 +474,7 @@ function PageView() {
                 />
               </div>
 
-              <span className="hidden lg:inline-flex items-center rounded-md bg-muted/60 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+              <span className="hidden lg:inline-flex items-center rounded-md bg-muted/60 px-2 py-0.5 text-[13.75px] font-medium text-muted-foreground">
                 {totalWords.toLocaleString()} words · {blocks.length} blocks
               </span>
             </div>
@@ -668,10 +668,10 @@ function BlockRow({
 
   const baseTextSize =
     fontSize === "normal"
-      ? "text-[15px] sm:text-base"
+      ? "text-[18.75px] sm:text-base"
       : fontSize === "extra"
         ? "text-lg sm:text-xl"
-        : "text-[17px] sm:text-lg";
+        : "text-[21.25px] sm:text-lg";
 
   const textClass =
     block.type === "heading"

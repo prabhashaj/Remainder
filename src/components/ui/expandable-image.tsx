@@ -77,7 +77,7 @@ export function ExpandableImage({
             />
             {/* Top-right subtle zoom button on hover (no blur overlay over image) */}
             <div className="absolute top-3 right-3 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-background/90 px-3 py-1 text-[11px] font-semibold text-foreground shadow-md border border-border/60 backdrop-blur-md">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-background/90 px-3 py-1 text-[13.75px] font-semibold text-foreground shadow-md border border-border/60 backdrop-blur-md">
                 <Maximize2 className="size-3 text-primary" />
                 Expand
               </span>
@@ -90,7 +90,7 @@ export function ExpandableImage({
                 <ImageIcon className="size-3.5 text-primary/70 shrink-0" />
                 <span className="truncate">{caption}</span>
               </div>
-              <span className="text-[10px] text-muted-foreground/60 shrink-0">Click to expand</span>
+              <span className="text-[12.5px] text-muted-foreground/60 shrink-0">Click to expand</span>
             </div>
           )}
         </div>

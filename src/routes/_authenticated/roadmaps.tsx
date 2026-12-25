@@ -175,7 +175,7 @@ function RoadmapsPage() {
                         : "bg-muted/50 text-muted-foreground"
                   }`}
                 >
-                  <span className="text-[11px] uppercase">{weekdayLabel(dayStr)}</span>
+                  <span className="text-[13.75px] uppercase">{weekdayLabel(dayStr)}</span>
                   <span className="mt-1 text-xs">{dayStr.slice(8)}</span>
                 </div>
               );

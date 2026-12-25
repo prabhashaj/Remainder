@@ -485,7 +485,7 @@ export function FocusTimerButton({ defaultTitle = "" }: { defaultTitle?: string 
         {state ? (
           <div>
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-primary">
+              <span className="text-[12.5px] font-semibold uppercase tracking-wider text-primary">
                 {state.isBreak
                   ? "Break Time"
                   : state.sessionType === "pomodoro"
@@ -493,7 +493,7 @@ export function FocusTimerButton({ defaultTitle = "" }: { defaultTitle?: string 
                     : "Single Session"}
               </span>
               {state.tabAwayCount > 0 && (
-                <span className="text-[10px] text-muted-foreground">
+                <span className="text-[12.5px] text-muted-foreground">
                   {state.tabAwayCount} tab shift
                   {state.tabAwayCount === 1 ? "" : "s"}
                 </span>
@@ -510,7 +510,7 @@ export function FocusTimerButton({ defaultTitle = "" }: { defaultTitle?: string 
             </p>
 
             {state.tabAwayCount > 0 && !pausedForVisibility && !state.isBreak && (
-              <p className="text-[10px] text-muted-foreground mt-1">
+              <p className="text-[12.5px] text-muted-foreground mt-1">
                 {state.tabAwayCount} tabs away · {state.tabAwaySeconds}s total
               </p>
             )}
@@ -671,7 +671,7 @@ export function FocusTimerChip() {
         {pausedForVisibility ? "Paused" : clock(state.secondsLeft)}
       </span>
       {state.tabAwayCount > 0 && !pausedForVisibility && !state.isBreak && (
-        <span className="text-[10px] text-muted-foreground bg-muted/50 px-1.5 py-0.5 rounded-full">
+        <span className="text-[12.5px] text-muted-foreground bg-muted/50 px-1.5 py-0.5 rounded-full">
           {state.tabAwayCount} aways · {state.tabAwaySeconds}s
         </span>
       )}

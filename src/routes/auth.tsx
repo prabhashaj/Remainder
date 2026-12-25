@@ -539,7 +539,7 @@ function AuthPage() {
                       <label htmlFor="signup-password" className="block text-xs font-semibold text-zinc-200">
                         Password
                       </label>
-                      <span className="text-[11px] text-zinc-400">min 6 chars</span>
+                      <span className="text-[13.75px] text-zinc-400">min 6 chars</span>
                     </div>
                     <div className="relative">
                       <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-amber-400/70">
@@ -635,7 +635,7 @@ function AuthPage() {
                 <>
                   <div className="my-5 flex items-center gap-3 text-xs text-zinc-400">
                     <span className="h-px flex-1 bg-amber-500/20" />
-                    <span className="text-[11px] font-medium tracking-wider uppercase text-zinc-400">Or continue with</span>
+                    <span className="text-[13.75px] font-medium tracking-wider uppercase text-zinc-400">Or continue with</span>
                     <span className="h-px flex-1 bg-amber-500/20" />
                   </div>
 

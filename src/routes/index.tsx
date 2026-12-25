@@ -293,13 +293,13 @@ function LandingPage() {
         />
 
         <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 text-center">
-          <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3.5 py-1.5 text-[11px] sm:text-xs font-semibold text-amber-300 mb-6 backdrop-blur-md">
+          <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3.5 py-1.5 text-[13.75px] sm:text-xs font-semibold text-amber-300 mb-6 backdrop-blur-md">
             <Sparkles className="size-3.5 text-amber-400" />
             <span>AI-Powered Sanctuary for Deep Mastery</span>
           </div>
 
           {/* Main heading */}
-          <h1 className="text-3xl sm:text-6xl md:text-7xl lg:text-[5.25rem] font-bold tracking-tight mb-5 sm:mb-7 leading-[1.08] font-display text-white">
+          <h1 className="text-3xl sm:text-6xl md:text-7xl lg:text-[6.5625rem] font-bold tracking-tight mb-5 sm:mb-7 leading-[1.08] font-display text-white">
             Master complex subjects <br className="hidden sm:block" />
             <span className="text-gradient">10x deeper</span> with Remispace
           </h1>
@@ -336,7 +336,7 @@ function LandingPage() {
             href="#demo-video"
             className="flex flex-col items-center gap-2 text-amber-400/50 hover:text-amber-300 transition-colors"
           >
-            <span className="text-[10px] font-bold tracking-[0.25em] uppercase">Discover more</span>
+            <span className="text-[12.5px] font-bold tracking-[0.25em] uppercase">Discover more</span>
             <ChevronDown className="size-4 animate-bounce" />
           </a>
         </div>
@@ -417,7 +417,7 @@ function LandingPage() {
                 </div>
                 <div className="flex items-center gap-1.5 text-amber-300/60">
                   <MousePointerClick className="size-3.5" />
-                  <span className="text-[10px]">Scroll</span>
+                  <span className="text-[12.5px]">Scroll</span>
                 </div>
               </div>
               <div className="screenshot-scroll-container max-h-[360px] sm:max-h-[580px] overflow-y-auto overscroll-contain bg-[#0e0e14]">
@@ -527,7 +527,7 @@ function LandingPage() {
                   </div>
                   <div className="flex items-center gap-1.5 text-amber-300/60">
                     <MousePointerClick className="size-3.5" />
-                    <span className="text-[10px]">Scroll</span>
+                    <span className="text-[12.5px]">Scroll</span>
                   </div>
                 </div>
                 <div className="screenshot-scroll-container max-h-[340px] sm:max-h-[500px] overflow-y-auto overscroll-contain">
@@ -608,7 +608,7 @@ function LandingPage() {
                   </div>
                   <div className="flex items-center gap-1.5 text-amber-300/60">
                     <MousePointerClick className="size-3.5" />
-                    <span className="text-[10px]">Scroll</span>
+                    <span className="text-[12.5px]">Scroll</span>
                   </div>
                 </div>
                 <div className="screenshot-scroll-container max-h-[340px] sm:max-h-[500px] overflow-y-auto overscroll-contain">
@@ -696,7 +696,7 @@ function LandingPage() {
                   </div>
                   <div className="flex items-center gap-1.5 text-amber-300/60">
                     <MousePointerClick className="size-3.5" />
-                    <span className="text-[10px]">Scroll</span>
+                    <span className="text-[12.5px]">Scroll</span>
                   </div>
                 </div>
                 <div className="screenshot-scroll-container max-h-[340px] sm:max-h-[540px] overflow-y-auto overscroll-contain">
@@ -727,7 +727,7 @@ function LandingPage() {
                   </div>
                   <div className="flex items-center gap-1.5 text-amber-300/60">
                     <MousePointerClick className="size-3.5" />
-                    <span className="text-[10px]">Scroll</span>
+                    <span className="text-[12.5px]">Scroll</span>
                   </div>
                 </div>
                 <div className="screenshot-scroll-container max-h-[340px] sm:max-h-[540px] overflow-y-auto overscroll-contain">
@@ -810,7 +810,7 @@ function LandingPage() {
                 <div className="size-13 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center mb-6 text-amber-400 group-hover:scale-110 group-hover:bg-amber-500/20 transition-all duration-300 shadow-lg shadow-amber-950/50">
                   <Timer className="size-6 text-amber-300" />
                 </div>
-                <div className="text-[11px] font-bold text-amber-400/80 uppercase tracking-widest mb-2">
+                <div className="text-[13.75px] font-bold text-amber-400/80 uppercase tracking-widest mb-2">
                   Deep Focus Cockpit
                 </div>
                 <h3 className="text-xl sm:text-2xl font-bold text-white mb-3.5 font-display tracking-tight leading-snug">
@@ -849,7 +849,7 @@ function LandingPage() {
                 <div className="size-13 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center mb-6 text-amber-400 group-hover:scale-110 group-hover:bg-amber-500/20 transition-all duration-300 shadow-lg shadow-amber-950/50">
                   <ListTodo className="size-6 text-amber-300" />
                 </div>
-                <div className="text-[11px] font-bold text-amber-400/80 uppercase tracking-widest mb-2">
+                <div className="text-[13.75px] font-bold text-amber-400/80 uppercase tracking-widest mb-2">
                   Actionable Milestones
                 </div>
                 <h3 className="text-xl sm:text-2xl font-bold text-white mb-3.5 font-display tracking-tight leading-snug">
@@ -888,7 +888,7 @@ function LandingPage() {
                 <div className="size-13 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center mb-6 text-amber-400 group-hover:scale-110 group-hover:bg-amber-500/20 transition-all duration-300 shadow-lg shadow-amber-950/50">
                   <Target className="size-6 text-amber-300" />
                 </div>
-                <div className="text-[11px] font-bold text-amber-400/80 uppercase tracking-widest mb-2">
+                <div className="text-[13.75px] font-bold text-amber-400/80 uppercase tracking-widest mb-2">
                   Ambitions & Milestones
                 </div>
                 <h3 className="text-xl sm:text-2xl font-bold text-white mb-3.5 font-display tracking-tight leading-snug">
@@ -988,7 +988,7 @@ function LandingPage() {
 
             {/* Weekly Pro Tier (Highlighted) */}
             <div className="group relative rounded-3xl border-2 border-amber-400/60 bg-[#17140d]/90 p-7 sm:p-8 flex flex-col justify-between backdrop-blur-2xl shadow-2xl shadow-amber-950/80 transition-all duration-500 hover:border-amber-300 hover:-translate-y-2 hover:shadow-amber-900/60">
-              <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-amber-400 px-3.5 py-1 text-[11px] font-extrabold uppercase tracking-wider text-zinc-950 shadow-md">
+              <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-amber-400 px-3.5 py-1 text-[13.75px] font-extrabold uppercase tracking-wider text-zinc-950 shadow-md">
                 Most Popular
               </div>
               <div>
@@ -1033,7 +1033,7 @@ function LandingPage() {
             {/* Monthly Pro Tier */}
             <div className="group relative rounded-3xl border border-amber-500/20 bg-[#121218]/70 p-7 sm:p-8 flex flex-col justify-between backdrop-blur-xl shadow-xl transition-all duration-500 hover:border-amber-400/50 hover:-translate-y-2 hover:shadow-2xl hover:shadow-amber-950/80">
               <div>
-                <div className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/30 px-2.5 py-0.5 text-[10px] font-bold text-amber-300 uppercase tracking-wider mb-2">
+                <div className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/30 px-2.5 py-0.5 text-[12.5px] font-bold text-amber-300 uppercase tracking-wider mb-2">
                   Monthly Plan
                 </div>
                 <h3 className="text-xl font-bold text-white mb-1 font-display">Monthly Pro</h3>

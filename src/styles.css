@@ -26,6 +26,34 @@
   --font-serif: "Newsreader", Georgia, Cambria, "Times New Roman", serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
+  /* +25% global typography scale */
+  --text-xs: 0.9375rem;
+  --text-xs--line-height: calc(1.25 / 0.9375);
+  --text-sm: 1.09375rem;
+  --text-sm--line-height: calc(1.5625 / 1.09375);
+  --text-base: 1.25rem;
+  --text-base--line-height: calc(1.875 / 1.25);
+  --text-lg: 1.40625rem;
+  --text-lg--line-height: calc(2.1875 / 1.40625);
+  --text-xl: 1.5625rem;
+  --text-xl--line-height: calc(2.1875 / 1.5625);
+  --text-2xl: 1.875rem;
+  --text-2xl--line-height: calc(2.5 / 1.875);
+  --text-3xl: 2.34375rem;
+  --text-3xl--line-height: calc(2.8125 / 2.34375);
+  --text-4xl: 2.8125rem;
+  --text-4xl--line-height: calc(3.125 / 2.8125);
+  --text-5xl: 3.75rem;
+  --text-5xl--line-height: 1;
+  --text-6xl: 4.6875rem;
+  --text-6xl--line-height: 1;
+  --text-7xl: 5.625rem;
+  --text-7xl--line-height: 1;
+  --text-8xl: 7.5rem;
+  --text-8xl--line-height: 1;
+  --text-9xl: 10rem;
+  --text-9xl--line-height: 1;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -198,6 +226,7 @@
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
+    font-size: 1.25rem;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;

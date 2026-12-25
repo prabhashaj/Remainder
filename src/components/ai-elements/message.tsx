@@ -42,7 +42,7 @@ export type MessageContentProps = HTMLAttributes<HTMLDivElement>;
 export const MessageContent = ({ children, className, ...props }: MessageContentProps) => (
   <div
     className={cn(
-      "is-user:dark flex min-w-0 max-w-full flex-col gap-2 overflow-hidden text-[15px] sm:text-[16.5px] leading-relaxed",
+      "is-user:dark flex min-w-0 max-w-full flex-col gap-2 overflow-hidden text-[18.75px] sm:text-[20.625px] leading-relaxed",
       "group-[.is-user]:ml-auto group-[.is-user]:w-fit group-[.is-user]:rounded-3xl group-[.is-user]:rounded-br-md group-[.is-user]:bg-secondary group-[.is-user]:px-4 group-[.is-user]:py-2.5 sm:group-[.is-user]:px-5 sm:group-[.is-user]:py-3 group-[.is-user]:font-sans group-[.is-user]:text-foreground group-[.is-user]:font-medium",
       "group-[.is-assistant]:w-full group-[.is-assistant]:font-serif group-[.is-assistant]:text-foreground",
       className,
@@ -359,7 +359,7 @@ export const MessageResponse = memo(
   ({ className, components, children, ...props }: MessageResponseProps) => (
     <Streamdown
       className={cn(
-        "size-full text-base sm:text-[17px] leading-relaxed [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
+        "size-full text-base sm:text-[21.25px] leading-relaxed [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
         className,
       )}
       plugins={streamdownPlugins}
@@ -401,7 +401,7 @@ export const MessageResponse = memo(
           }
           return (
             <code
-              className={cn("bg-muted px-1.5 py-0.5 rounded-md font-mono text-[13.5px]", className)}
+              className={cn("bg-muted px-1.5 py-0.5 rounded-md font-mono text-[16.875px]", className)}
               {...props}
             >
               {children}
@@ -421,7 +421,7 @@ export const MessageResponse = memo(
                 href={href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center justify-center rounded-full bg-primary/10 hover:bg-primary/20 text-primary font-sans font-semibold text-[11px] px-1.5 py-0.5 mx-0.5 align-super no-underline border border-primary/20 transition-colors shadow-xs"
+                className="inline-flex items-center justify-center rounded-full bg-primary/10 hover:bg-primary/20 text-primary font-sans font-semibold text-[13.75px] px-1.5 py-0.5 mx-0.5 align-super no-underline border border-primary/20 transition-colors shadow-xs"
                 title={href}
                 {...props}
               >

@@ -171,7 +171,7 @@ export function ShareConversationDialog({
                 <Label htmlFor="share-title" className="text-xs font-semibold text-foreground">
                   Conversation Title
                 </Label>
-                <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                <span className="flex items-center gap-1 text-[13.75px] text-muted-foreground">
                   <MessageSquare className="size-3" />
                   {messageCount} {messageCount === 1 ? "message" : "messages"}
                 </span>
@@ -190,7 +190,7 @@ export function ShareConversationDialog({
             <div className="flex items-center justify-between rounded-xl border border-border/50 bg-background/50 px-3.5 py-2.5">
               <div className="space-y-0.5">
                 <p className="text-xs font-medium text-foreground">Share anonymously</p>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-[13.75px] text-muted-foreground">
                   Hide your name and account info from the shared page
                 </p>
               </div>
@@ -212,7 +212,7 @@ export function ShareConversationDialog({
                     href={shareUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="flex items-center gap-1 text-[11px] text-primary hover:underline"
+                    className="flex items-center gap-1 text-[13.75px] text-primary hover:underline"
                   >
                     Open <ExternalLink className="size-3" />
                   </a>

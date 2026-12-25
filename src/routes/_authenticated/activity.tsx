@@ -164,7 +164,7 @@ function ActionCard({ action }: { action: AgentAction }) {
             </p>
           </div>
         )}
-        <p className="text-[10px] text-muted-foreground font-mono">trace: {action.trace_id}</p>
+        <p className="text-[12.5px] text-muted-foreground font-mono">trace: {action.trace_id}</p>
       </CollapsibleContent>
     </Collapsible>
   );

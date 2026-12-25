@@ -214,7 +214,7 @@ export function FlashcardReview({
               <CheckCircle2 className="size-4" />
               <span className="font-display text-lg font-bold">{sessionStats.mastered}</span>
             </div>
-            <p className="mt-0.5 text-[11px] font-medium text-muted-foreground">Got It</p>
+            <p className="mt-0.5 text-[13.75px] font-medium text-muted-foreground">Got It</p>
           </div>
 
           <div className="rounded-2xl border border-amber-500/20 bg-amber-500/5 p-3.5 text-center">
@@ -222,7 +222,7 @@ export function FlashcardReview({
               <RotateCcw className="size-4" />
               <span className="font-display text-lg font-bold">{sessionStats.learning}</span>
             </div>
-            <p className="mt-0.5 text-[11px] font-medium text-muted-foreground">Still Learning</p>
+            <p className="mt-0.5 text-[13.75px] font-medium text-muted-foreground">Still Learning</p>
           </div>
         </div>
 
@@ -271,7 +271,7 @@ export function FlashcardReview({
             <Brain className="size-4" /> Card {currentIndex + 1} of {cards.length}
           </span>
           <div className="flex items-center gap-3">
-            <span className="text-[11px] font-medium text-muted-foreground">
+            <span className="text-[13.75px] font-medium text-muted-foreground">
               {cards.length - currentIndex} remaining
             </span>
             {itemId && (
@@ -282,7 +282,7 @@ export function FlashcardReview({
                   regenerate.mutate();
                 }}
                 disabled={regenerate.isPending}
-                className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-primary transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 text-[13.75px] text-muted-foreground hover:text-primary transition-colors cursor-pointer"
                 title="Regenerate 5 fresh cards"
               >
                 <RefreshCw className={`size-3 ${regenerate.isPending ? "animate-spin text-primary" : ""}`} />
@@ -314,7 +314,7 @@ export function FlashcardReview({
         {/* Card Top Label */}
         <div className="flex items-center justify-between gap-2 pb-2 border-b border-border/40">
           <span
-            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider ${
+            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[13.75px] font-bold uppercase tracking-wider ${
               flipped
                 ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
                 : "bg-primary/10 text-primary"
@@ -323,7 +323,7 @@ export function FlashcardReview({
             {flipped ? "Answer" : "Question"}
           </span>
 
-          <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground group-hover:text-foreground transition-colors">
+          <span className="inline-flex items-center gap-1 text-[13.75px] text-muted-foreground group-hover:text-foreground transition-colors">
             <RotateCcw className="size-3 transition-transform group-hover:rotate-180 duration-500" />
             {flipped ? "Click to see question" : "Click to flip"}
           </span>
@@ -339,15 +339,15 @@ export function FlashcardReview({
         {/* Card Footer Hint */}
         <div className="pt-2 border-t border-border/40 text-center">
           {!flipped ? (
-            <p className="text-[11px] text-muted-foreground flex items-center justify-center gap-1">
+            <p className="text-[13.75px] text-muted-foreground flex items-center justify-center gap-1">
               <span>Tap to reveal answer</span>
               <span className="text-muted-foreground/50">·</span>
-              <kbd className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-mono border border-border/50">
+              <kbd className="rounded bg-muted px-1.5 py-0.5 text-[12.5px] font-mono border border-border/50">
                 Space
               </kbd>
             </p>
           ) : (
-            <p className="text-[11px] text-emerald-600/80 dark:text-emerald-400/80 flex items-center justify-center gap-1">
+            <p className="text-[13.75px] text-emerald-600/80 dark:text-emerald-400/80 flex items-center justify-center gap-1">
               <span>Rate your recall below to schedule repetition</span>
             </p>
           )}
@@ -372,7 +372,7 @@ export function FlashcardReview({
               <RotateCcw className="size-4 shrink-0 text-amber-500" />
               <div className="flex flex-col items-start text-left">
                 <span>Still Learning</span>
-                <span className="text-[10px] font-normal text-muted-foreground">
+                <span className="text-[12.5px] font-normal text-muted-foreground">
                   Review soon (<kbd className="font-mono">1</kbd> or <kbd className="font-mono">←</kbd>)
                 </span>
               </div>
@@ -391,7 +391,7 @@ export function FlashcardReview({
               <CheckCircle2 className="size-4 shrink-0 text-emerald-100" />
               <div className="flex flex-col items-start text-left">
                 <span>Got It!</span>
-                <span className="text-[10px] font-normal text-emerald-100/80">
+                <span className="text-[12.5px] font-normal text-emerald-100/80">
                   Mastered (<kbd className="font-mono">2</kbd> or <kbd className="font-mono">→</kbd>)
                 </span>
               </div>

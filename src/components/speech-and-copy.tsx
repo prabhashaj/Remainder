@@ -202,7 +202,7 @@ export function ReadAloudButton({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-76 rounded-2xl p-2.5 shadow-xl">
-          <DropdownMenuLabel className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider px-2 py-1 flex items-center justify-between">
+          <DropdownMenuLabel className="text-[13.75px] font-bold text-muted-foreground uppercase tracking-wider px-2 py-1 flex items-center justify-between">
             <span>Voice & Audio Settings</span>
             <Sparkles className="size-3 text-primary/70" />
           </DropdownMenuLabel>
@@ -222,7 +222,7 @@ export function ReadAloudButton({
                   key={r}
                   type="button"
                   onClick={() => setRate(r)}
-                  className={`rounded-lg py-1.5 text-[11px] font-semibold transition-all ${
+                  className={`rounded-lg py-1.5 text-[13.75px] font-semibold transition-all ${
                     rate === r
                       ? "bg-primary text-primary-foreground shadow-xs"
                       : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -273,17 +273,17 @@ export function ReadAloudButton({
                       <div className="flex items-center gap-1.5 truncate">
                         <span className="truncate">{v.name.replace(/(Microsoft|Google|Apple)\s*/i, "")}</span>
                         {isIndian && (
-                          <span className="shrink-0 text-[9px] bg-amber-500/15 text-amber-700 dark:text-amber-300 px-1.5 py-0.2 rounded-md font-semibold">
+                          <span className="shrink-0 text-[11.25px] bg-amber-500/15 text-amber-700 dark:text-amber-300 px-1.5 py-0.2 rounded-md font-semibold">
                             IN
                           </span>
                         )}
                         {isNatural && (
-                          <span className="shrink-0 text-[9px] bg-primary/20 text-primary px-1.5 py-0.2 rounded-md font-semibold">
+                          <span className="shrink-0 text-[11.25px] bg-primary/20 text-primary px-1.5 py-0.2 rounded-md font-semibold">
                             Neural
                           </span>
                         )}
                       </div>
-                      <span className="text-[10px] text-muted-foreground block truncate">
+                      <span className="text-[12.5px] text-muted-foreground block truncate">
                         {v.lang}
                       </span>
                     </div>

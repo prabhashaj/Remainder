@@ -196,7 +196,7 @@ function SharedConversationPage() {
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border/60 bg-background/80 px-4 sm:px-8 backdrop-blur-md">
         <a href="/" className="flex items-center gap-2 group hover:opacity-90 transition-opacity">
           <RemispaceBrand size="sm" />
-          <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
+          <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[12.5px] font-semibold text-primary">
             <Globe className="size-2.5" /> Shared Chat
           </span>
         </a>
@@ -310,7 +310,7 @@ function SharedConversationPage() {
                     isUser ? "items-end" : "items-start w-full"
                   }`}
                 >
-                  <div className="flex items-center gap-2 text-[11px] font-semibold text-muted-foreground px-1">
+                  <div className="flex items-center gap-2 text-[13.75px] font-semibold text-muted-foreground px-1">
                     {isUser ? (
                       <span>User</span>
                     ) : (

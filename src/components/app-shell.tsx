@@ -176,7 +176,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 >
                   <Search className="size-4.5" />
                   <span className="text-sm font-medium">Search</span>
-                  <kbd className="hidden lg:inline-flex items-center rounded-md border border-border/70 bg-background/70 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                  <kbd className="hidden lg:inline-flex items-center rounded-md border border-border/70 bg-background/70 px-1.5 py-0.5 font-mono text-[12.5px] text-muted-foreground">
                     ⌘K
                   </kbd>
                 </Button>
@@ -256,7 +256,7 @@ function MobileBottomNav({ pathname }: { pathname: string }) {
               key={item.to}
               to={item.to}
               {...(item.to === "/conversation" ? { search: {} } : {})}
-              className={`press flex flex-col items-center justify-center gap-0.5 rounded-2xl py-1.5 text-[10px] font-medium transition-all ${
+              className={`press flex flex-col items-center justify-center gap-0.5 rounded-2xl py-1.5 text-[12.5px] font-medium transition-all ${
                 isAccent
                   ? "text-primary"
                   : active
@@ -340,13 +340,13 @@ function WorkspaceSidebar() {
           </Link>
           <div className="group-data-[collapsible=icon]:hidden">
             {isPremium ? (
-              <span className="rounded bg-primary px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary-foreground shadow-sm">
+              <span className="rounded bg-primary px-1.5 py-0.5 text-[12.5px] font-bold uppercase tracking-wider text-primary-foreground shadow-sm">
                 Pro
               </span>
             ) : (
               <Link
                 to="/pricing"
-                className="rounded border border-primary/30 bg-primary/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary shadow-sm hover:bg-primary/20 transition-colors"
+                className="rounded border border-primary/30 bg-primary/10 px-1.5 py-0.5 text-[12.5px] font-bold uppercase tracking-wider text-primary shadow-sm hover:bg-primary/20 transition-colors"
               >
                 Upgrade
               </Link>
@@ -365,7 +365,7 @@ function WorkspaceSidebar() {
                     asChild
                     isActive={pathname === item.to}
                     tooltip={item.title}
-                    className="h-10 rounded-xl text-[15px] [&>svg]:size-5"
+                    className="h-10 rounded-xl text-[18.75px] [&>svg]:size-5"
                   >
                     <Link to={item.to}>
                       <item.icon className="size-5" />
@@ -382,7 +382,7 @@ function WorkspaceSidebar() {
 
         {favorites.length > 0 && (
           <SidebarGroup>
-            <SidebarGroupLabel className="text-[13px]">Favorites</SidebarGroupLabel>
+            <SidebarGroupLabel className="text-[16.25px]">Favorites</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
                 {favorites.map((page) => (
@@ -390,7 +390,7 @@ function WorkspaceSidebar() {
                     <SidebarMenuButton
                       asChild
                       tooltip={page.title}
-                      className="h-10 rounded-xl text-[15px] [&>svg]:size-5"
+                      className="h-10 rounded-xl text-[18.75px] [&>svg]:size-5"
                     >
                       <Link to="/page/$pageId" params={{ pageId: page.id }}>
                         <Star className="size-4.5 text-primary" />
@@ -405,7 +405,7 @@ function WorkspaceSidebar() {
         )}
 
         <SidebarGroup>
-          <SidebarGroupLabel className="text-[13px]">Notebooks</SidebarGroupLabel>
+          <SidebarGroupLabel className="text-[16.25px]">Notebooks</SidebarGroupLabel>
           <SidebarGroupAction title="New page" onClick={() => void addPage(null)}>
             <Plus className="size-4" />
           </SidebarGroupAction>
@@ -436,7 +436,7 @@ function WorkspaceSidebar() {
             <SidebarMenuButton
               asChild
               tooltip="Settings"
-              className="h-10 rounded-xl text-[15px] [&>svg]:size-5"
+              className="h-10 rounded-xl text-[18.75px] [&>svg]:size-5"
             >
               <Link to="/settings">
                 <Settings className="size-5" />
@@ -487,7 +487,7 @@ function PageTreeItem({
             asChild
             isActive={active}
             tooltip={page.title}
-            className="h-10 rounded-xl text-[15px] [&>svg]:size-5"
+            className="h-10 rounded-xl text-[18.75px] [&>svg]:size-5"
             style={{ paddingLeft: depth ? 8 + depth * 8 : undefined }}
           >
             <Link to="/page/$pageId" params={{ pageId: page.id }}>
@@ -899,7 +899,7 @@ function ConversationsGroup() {
               tooltip="Conversations"
               isActive={pathname.startsWith("/conversation")}
               onClick={() => setOpen((v) => !v)}
-              className="h-10 rounded-xl text-[15px] [&>svg]:size-5"
+              className="h-10 rounded-xl text-[18.75px] [&>svg]:size-5"
             >
               <MessagesSquare className="size-5" />
               <span>Conversations</span>
@@ -917,7 +917,7 @@ function ConversationsGroup() {
                 <SidebarMenuButton
                   onClick={() => void startNew()}
                   tooltip="New conversation"
-                  className="h-9 rounded-xl pl-6 text-[14px] text-muted-foreground [&>svg]:size-4"
+                  className="h-9 rounded-xl pl-6 text-[17.5px] text-muted-foreground [&>svg]:size-4"
                 >
                   <Plus className="size-4" />
                   <span>New conversation</span>
@@ -929,7 +929,7 @@ function ConversationsGroup() {
                     asChild
                     isActive={pathname === `/conversation/${thread.id}`}
                     tooltip={thread.title}
-                    className="h-9 min-w-0 flex-1 rounded-xl pl-6 text-[14px] [&>svg]:size-4"
+                    className="h-9 min-w-0 flex-1 rounded-xl pl-6 text-[17.5px] [&>svg]:size-4"
                   >
                     <Link to="/conversation/$threadId" params={{ threadId: thread.id }} search={{}}>
                       <MessageCircle className="size-4 shrink-0 text-muted-foreground" />

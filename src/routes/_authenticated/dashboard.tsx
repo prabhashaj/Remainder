@@ -208,7 +208,7 @@ function Dashboard() {
                 <Compass className="size-5" />
               </div>
               <div className="min-w-0 flex-1">
-                <span className="inline-block text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-primary">
+                <span className="inline-block text-[12.5px] sm:text-[13.75px] font-bold uppercase tracking-wider text-primary">
                   Next Best Action · {nextBestAction.category}
                 </span>
                 <h3 className="font-display text-base sm:text-lg font-semibold text-foreground mt-0.5 leading-snug">
@@ -249,7 +249,7 @@ function Dashboard() {
                 {openTasks.length}
               </span>
               {doneToday > 0 && (
-                <span className="hidden sm:inline-block rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                <span className="hidden sm:inline-block rounded-full bg-emerald-500/10 px-2 py-0.5 text-[13.75px] font-medium text-emerald-600 dark:text-emerald-400">
                   {doneToday} done
                 </span>
               )}

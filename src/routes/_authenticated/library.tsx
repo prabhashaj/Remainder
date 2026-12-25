@@ -559,10 +559,10 @@ function ResourceCard({ resource, onDelete }: { resource: StudyResource; onDelet
       <div className="flex flex-1 flex-col gap-1 p-3.5">
         <h3 className="truncate text-sm font-semibold leading-snug">{resource.title}</h3>
         <div className="mt-auto flex items-center justify-between gap-1.5 pt-1">
-          <Badge variant="secondary" className="rounded-lg px-1.5 py-0 text-[10px] capitalize">
+          <Badge variant="secondary" className="rounded-lg px-1.5 py-0 text-[12.5px] capitalize">
             {label}
           </Badge>
-          <span className="text-[11px] text-muted-foreground">
+          <span className="text-[13.75px] text-muted-foreground">
             {relativeDate(resource.created_at)}
           </span>
         </div>

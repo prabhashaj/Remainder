@@ -239,10 +239,10 @@ function LessonPage() {
 
   const fontSizeClass =
     fontSize === "normal"
-      ? "text-[15px] sm:text-base leading-relaxed"
+      ? "text-[18.75px] sm:text-base leading-relaxed"
       : fontSize === "extra"
         ? "text-lg sm:text-xl leading-loose"
-        : "text-[17px] sm:text-lg leading-relaxed";
+        : "text-[21.25px] sm:text-lg leading-relaxed";
 
   const widthContainerClass =
     readingWidth === "compact"
@@ -492,13 +492,13 @@ function LessonPage() {
               >
                 <Minimize2 className="size-4 text-primary" />
                 <span className="hidden sm:inline font-medium text-xs">Exit Full Screen</span>
-                <kbd className="hidden sm:inline-block rounded border border-border/80 bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                <kbd className="hidden sm:inline-block rounded border border-border/80 bg-muted px-1.5 py-0.5 text-[12.5px] text-muted-foreground">
                   Esc
                 </kbd>
               </Button>
 
               <div className="hidden md:flex items-center gap-2 border-l border-border/60 pl-3">
-                <span className="rounded-md bg-primary/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-primary">
+                <span className="rounded-md bg-primary/10 px-2 py-0.5 text-[13.75px] font-semibold uppercase tracking-wider text-primary">
                   {item.phase}
                 </span>
                 <span className="truncate max-w-xs text-sm font-semibold">{item.title}</span>

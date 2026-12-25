@@ -323,7 +323,7 @@ function RoadmapChatCard({ part, isActivelyStreaming = true }: { part: any; isAc
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="inline-flex items-center rounded-md bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                <span className="inline-flex items-center rounded-md bg-primary/10 px-2 py-0.5 text-[12.5px] font-semibold text-primary">
                   ROADMAP READY
                 </span>
               </div>
@@ -508,12 +508,12 @@ function DeepResearchChatCard({
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-md bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-primary/10 px-2 py-0.5 text-[13.75px] font-semibold text-primary">
                 <span className="size-1.5 rounded-full bg-primary animate-ping" />
                 Research in progress
               </span>
               {elapsedSeconds > 0 && (
-                <span className="font-mono text-[11px] text-muted-foreground">
+                <span className="font-mono text-[13.75px] text-muted-foreground">
                   {elapsedSeconds}s
                 </span>
               )}
@@ -578,7 +578,7 @@ function DeepResearchChatCard({
               <CollapsibleContent className="mt-2 space-y-2 pt-1 text-xs">
                 {subtasksList.length > 0 && (
                   <div className="space-y-1">
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <div className="text-[12.5px] font-semibold uppercase tracking-wider text-muted-foreground">
                       Subtasks
                     </div>
                     <div className="grid gap-1">
@@ -587,12 +587,12 @@ function DeepResearchChatCard({
                           key={st.id || i}
                           className="flex items-start gap-2 rounded-lg border border-border/40 bg-muted/20 p-2 text-xs"
                         >
-                          <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-primary/15 font-mono font-bold text-[10px] text-primary">
+                          <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-primary/15 font-mono font-bold text-[12.5px] text-primary">
                             {i + 1}
                           </span>
                           <div className="min-w-0">
                             <div className="font-medium text-foreground">{st.title}</div>
-                            <div className="text-[11px] text-muted-foreground mt-0.5">{st.objective}</div>
+                            <div className="text-[13.75px] text-muted-foreground mt-0.5">{st.objective}</div>
                           </div>
                         </div>
                       ))}
@@ -602,10 +602,10 @@ function DeepResearchChatCard({
 
                 {actionTrail.length > 0 && (
                   <div className="space-y-1">
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <div className="text-[12.5px] font-semibold uppercase tracking-wider text-muted-foreground">
                       Action Trail
                     </div>
-                    <div className="space-y-1 rounded-lg border border-border/40 bg-muted/20 p-2 font-mono text-[11px]">
+                    <div className="space-y-1 rounded-lg border border-border/40 bg-muted/20 p-2 font-mono text-[13.75px]">
                       {actionTrail.map((act, i) => (
                         <div key={i} className="flex items-start gap-2 text-muted-foreground">
                           <span className="text-primary font-bold shrink-0">✓</span>
@@ -626,7 +626,7 @@ function DeepResearchChatCard({
         {/* Full Synthesized Technical Research Report */}
         {output.report && (
           <div className="mt-4 border-t border-border/50 pt-4">
-            <div ref={reportRef} className="font-serif text-foreground text-base sm:text-[17px] leading-relaxed">
+            <div ref={reportRef} className="font-serif text-foreground text-base sm:text-[21.25px] leading-relaxed">
               <MessageResponse>{output.report}</MessageResponse>
             </div>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
@@ -681,7 +681,7 @@ function NotebookChatCard({ part }: { part: any }) {
         </div>
         <div>
           <div className="text-xs font-semibold text-foreground">Study Notebook Ready</div>
-          <div className="text-[11px] text-muted-foreground">{output.blockCount || "Multiple"} blocks created</div>
+          <div className="text-[13.75px] text-muted-foreground">{output.blockCount || "Multiple"} blocks created</div>
         </div>
       </div>
       <button
@@ -1400,7 +1400,7 @@ export function RemiChat({
                   />
                 </div>
                 {!compact && (
-                  <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-[11px] font-semibold text-primary">
+                  <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-[13.75px] font-semibold text-primary">
                     <Sparkles className="size-3" />
                     <span>AI Learning Companion</span>
                   </div>
@@ -1661,7 +1661,7 @@ export function RemiChat({
         </PromptInput>
 
         {!isPremium && (
-          <div className="mt-2 flex items-center justify-between px-1.5 text-[11px] sm:text-xs text-muted-foreground">
+          <div className="mt-2 flex items-center justify-between px-1.5 text-[13.75px] sm:text-xs text-muted-foreground">
             <div className="flex items-center gap-1.5">
               <span
                 className={cn(
