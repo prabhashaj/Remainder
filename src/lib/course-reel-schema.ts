@@ -30,8 +30,22 @@ export const ReelCompareRowSchema = z.object({
   right: z.string().min(1),
 });
 
+export const ReelSceneObjectSchema = z.enum([
+  "database",
+  "server",
+  "neural",
+  "tree",
+  "code",
+  "network",
+  "scale",
+  "science",
+  "document",
+  "rocket",
+]);
+
 export const ReelSceneKindSchema = z.enum([
   "title_hook",
+  "visual_story",
   "concept_steps",
   "code_walkthrough",
   "diagram_flow",
@@ -48,9 +62,15 @@ export const ReelSceneSchema = z.object({
   keyTakeaway: z.string().min(1),
   durationSeconds: z.number().min(4).max(60).optional(),
 
-  // title_hook
+  // Realistic visual media + object props
+  visualQuery: z.string().optional(),
+  imageUrl: z.string().optional(),
+  sceneObject: ReelSceneObjectSchema.optional(),
+
+  // title_hook / visual_story
   hookQuestion: z.string().optional(),
   highlights: z.array(z.string()).optional(),
+  callouts: z.array(ReelStepSchema).optional(),
 
   // concept_steps
   steps: z.array(ReelStepSchema).optional(),
@@ -80,7 +100,6 @@ export const LessonReelSchema = z.object({
   title: z.string().min(1),
   subtitle: z.string().min(1),
   targetMinutes: z.number().min(1).max(15).default(3),
-  skillUsed: z.string().default("course-video-reel/SKILL.md"),
   scenes: z.array(ReelSceneSchema).min(3).max(10),
 });
 
@@ -89,6 +108,7 @@ export type ReelNode = z.infer<typeof ReelNodeSchema>;
 export type ReelEdge = z.infer<typeof ReelEdgeSchema>;
 export type ReelCodeFocus = z.infer<typeof ReelCodeFocusSchema>;
 export type ReelCompareRow = z.infer<typeof ReelCompareRowSchema>;
+export type ReelSceneObject = z.infer<typeof ReelSceneObjectSchema>;
 export type ReelSceneKind = z.infer<typeof ReelSceneKindSchema>;
 export type ReelScene = z.infer<typeof ReelSceneSchema>;
 export type LessonReel = z.infer<typeof LessonReelSchema>;
@@ -99,7 +119,6 @@ export function estimateSceneDuration(scene: ReelScene): number {
     return Math.max(6, Math.min(45, Math.round(scene.durationSeconds)));
   }
   const words = scene.narration.trim().split(/\s+/).filter(Boolean).length;
-  // ~2.4 words/sec (~145 wpm) plus 1.5s visual settle buffer
   return Math.max(7, Math.min(40, Math.round(words / 2.4 + 1.5)));
 }
 

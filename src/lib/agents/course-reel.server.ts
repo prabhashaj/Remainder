@@ -12,6 +12,7 @@ import {
   type LessonReel,
 } from "@/lib/course-reel-schema";
 import { log } from "@/lib/logger.server";
+import { tavilySearch } from "@/lib/tavily.server";
 import { normalizeSlug } from "@/lib/universal-cache.server";
 
 type Supabase = SupabaseClient<Database>;
@@ -22,56 +23,62 @@ const JSON_SHAPE_EXAMPLE = `
 JSON SHAPE (return strictly valid JSON matching these keys):
 {
   "title": "Episode Title (4-8 words)",
-  "subtitle": "One crisp sentence capturing the core mental shift",
+  "subtitle": "One crisp sentence capturing the core insight",
   "targetMinutes": 3,
-  "skillUsed": "course-video-reel/SKILL.md",
   "scenes": [
     {
       "id": "scene-1",
       "kind": "title_hook",
-      "badge": "The Hook",
+      "badge": "Introduction",
       "title": "Short Headline",
+      "visualQuery": "server rack data center",
+      "sceneObject": "database",
       "hookQuestion": "Why does X behave surprisingly when Y changes?",
-      "highlights": ["Mental model", "Core mechanism", "Edge case"],
+      "highlights": ["Mental model", "Core mechanism", "Real tradeoff"],
       "narration": "Conversational spoken script matching the beats.",
       "keyTakeaway": "Crisp 1-sentence bottom caption."
     },
     {
       "id": "scene-2",
-      "kind": "diagram_flow",
-      "badge": "Architecture",
-      "title": "How Data Flows",
-      "nodes": [
-        { "id": "n1", "label": "Input", "role": "Source", "detail": "Raw tokens arrive." },
-        { "id": "n2", "label": "Encoder", "role": "Transform", "detail": "Maps to dense vector." }
+      "kind": "visual_story",
+      "badge": "Real-World Analogy",
+      "title": "Visual Intuition",
+      "visualQuery": "library archive shelves",
+      "sceneObject": "document",
+      "callouts": [
+        { "label": "Fast Intake", "detail": "Write new notes directly onto the front pad." },
+        { "label": "Sorted Merge", "detail": "Periodically file sorted batches into main shelves." }
       ],
-      "edges": [{ "from": "n1", "to": "n2", "label": "embeds" }],
       "narration": "...",
       "keyTakeaway": "..."
     },
     {
       "id": "scene-3",
-      "kind": "code_walkthrough",
-      "badge": "Live Trace",
-      "title": "Tracing the Loop",
-      "language": "python",
-      "code": "def step(x):\\n  return x * 2",
-      "focusBeats": [
-        { "lineStart": 1, "lineEnd": 1, "caption": "Accepts the current state." },
-        { "lineStart": 2, "lineEnd": 2, "caption": "Doubles and returns immediately." }
+      "kind": "diagram_flow",
+      "badge": "Architecture",
+      "title": "How Data Flows",
+      "visualQuery": "network topology nodes",
+      "sceneObject": "network",
+      "nodes": [
+        { "id": "n1", "label": "Input", "role": "Source", "detail": "Raw request arrives." },
+        { "id": "n2", "label": "Processor", "role": "Transform", "detail": "Validates and routes." }
       ],
+      "edges": [{ "from": "n1", "to": "n2", "label": "streams" }],
       "narration": "...",
       "keyTakeaway": "..."
     },
     {
       "id": "scene-4",
-      "kind": "split_compare",
-      "badge": "Tradeoff",
-      "title": "Naive vs Optimal",
-      "leftTitle": "Naive Approach",
-      "rightTitle": "Optimal Pattern",
-      "rows": [
-        { "dimension": "Complexity", "left": "O(n^2) nested scan", "right": "O(n) single pass" }
+      "kind": "code_walkthrough",
+      "badge": "Code Trace",
+      "title": "Tracing the Logic",
+      "visualQuery": "software terminal code monitor",
+      "sceneObject": "code",
+      "language": "python",
+      "code": "def step(x):\\n  return x * 2",
+      "focusBeats": [
+        { "lineStart": 1, "lineEnd": 1, "caption": "Accepts the current state." },
+        { "lineStart": 2, "lineEnd": 2, "caption": "Doubles and returns cleanly." }
       ],
       "narration": "...",
       "keyTakeaway": "..."
@@ -79,20 +86,22 @@ JSON SHAPE (return strictly valid JSON matching these keys):
     {
       "id": "scene-5",
       "kind": "checkpoint_pause",
-      "badge": "Predict First",
-      "title": "Check Your Intuition",
-      "question": "What happens if we double the batch size here?",
+      "badge": "Quick Check",
+      "title": "Test Your Intuition",
+      "sceneObject": "scale",
+      "question": "What happens if write rate doubles?",
       "options": ["Option A", "Option B", "Option C", "Option D"],
       "correctIndex": 1,
       "explanation": "1 crisp sentence explaining why Option B holds.",
-      "narration": "Pause for a quick prediction before we reveal the final takeaway.",
-      "keyTakeaway": "Test intuition before moving on."
+      "narration": "Take a second to predict what happens next before continuing.",
+      "keyTakeaway": "Predict behavior before revealing the answer."
     },
     {
       "id": "scene-6",
       "kind": "concept_steps",
-      "badge": "Takeaways",
-      "title": "Mental Anchors",
+      "badge": "Key Takeaways",
+      "title": "Remember This",
+      "sceneObject": "rocket",
       "steps": [
         { "label": "Anchor 1", "detail": "Concise synthesis rule." },
         { "label": "Anchor 2", "detail": "When to apply it." }
@@ -102,6 +111,91 @@ JSON SHAPE (return strictly valid JSON matching these keys):
     }
   ]
 }`;
+
+function isSafeVisualUrl(url: string): boolean {
+  if (!url.startsWith("https://")) return false;
+  const lower = url.toLowerCase();
+  if (
+    lower.includes("avatar") ||
+    lower.includes("favicon") ||
+    lower.includes("logo") ||
+    lower.includes("sprite") ||
+    lower.includes("placeholder") ||
+    lower.endsWith(".svg")
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/** Fast Wikimedia Commons fallback when Tavily returns no suitable image. */
+async function searchWikimediaImage(query: string): Promise<string | null> {
+  try {
+    const endpoint = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
+      query,
+    )}&gsrnamespace=6&gsrlimit=4&prop=imageinfo&iiprop=url|mime&iiurlwidth=1024&format=json`;
+    const res = await fetch(endpoint, { signal: AbortSignal.timeout(2500) });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      query?: {
+        pages?: Record<
+          string,
+          {
+            imageinfo?: Array<{
+              url?: string;
+              thumburl?: string;
+              mime?: string;
+            }>;
+          }
+        >;
+      };
+    };
+    const pages = Object.values(data.query?.pages ?? {});
+    for (const page of pages) {
+      const info = page.imageinfo?.[0];
+      if (!info?.mime) continue;
+      if (
+        info.mime === "image/jpeg" ||
+        info.mime === "image/png" ||
+        info.mime === "image/webp"
+      ) {
+        const candidate = info.thumburl || info.url;
+        if (candidate && isSafeVisualUrl(candidate)) {
+          return candidate;
+        }
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function resolveSceneImage(
+  query: string,
+  fallbackPool: string[],
+  fallbackIndex: number,
+): Promise<string | undefined> {
+  const clean = query.trim();
+  if (clean) {
+    try {
+      const res = await tavilySearch(clean, {
+        maxResults: 3,
+        includeImages: true,
+        depth: "basic",
+      });
+      const hit = res.images.find((img) => isSafeVisualUrl(img.url));
+      if (hit?.url) return hit.url;
+    } catch {
+      // Fall through to Wikimedia / lesson images
+    }
+
+    const wikiHit = await searchWikimediaImage(clean);
+    if (wikiHit) return wikiHit;
+  }
+
+  return fallbackPool[fallbackIndex % Math.max(1, fallbackPool.length)];
+}
 
 export async function generateCourseReel(params: {
   itemId: string;
@@ -126,14 +220,14 @@ export async function generateCourseReel(params: {
 
   const { data: item, error: itemErr } = await supabase
     .from("roadmap_items")
-    .select("id, title, detail, content, phase, parent_id, roadmap_id")
+    .select("id, title, detail, content, phase, parent_id, roadmap_id, images")
     .eq("id", itemId)
     .maybeSingle();
 
   if (itemErr) return { success: false, error: itemErr.message };
   if (!item) return { success: false, error: "Sub-topic not found." };
   if (!item.content) {
-    return { success: false, error: "Generate the written lesson first before building a Course Reel." };
+    return { success: false, error: "Lesson content is not ready yet." };
   }
 
   const [{ data: roadmap }, { data: parent }] = await Promise.all([
@@ -146,7 +240,7 @@ export async function generateCourseReel(params: {
   const subject = roadmap?.topic ?? item.phase ?? "General";
   const normTopic = normalizeSlug(subject);
   const normSubtopic = normalizeSlug(item.title);
-  const normFocus = normalizeSlug(focus);
+  const normFocus = normalizeSlug(focus || "v2");
   const cacheKey = `${normTopic}:${normSubtopic}:${normFocus}`;
 
   // 1. Check L1 + L2 cache when not forcing regeneration
@@ -173,13 +267,13 @@ export async function generateCourseReel(params: {
         }
       }
     } catch {
-      // Table may not be migrated yet; continue to generation cleanly
+      // Table may not be migrated yet; continue cleanly
     }
   }
 
   const systemPrompt = `${courseReelSkillMd}\n\n${JSON_SHAPE_EXAMPLE}`;
   const focusInstruction = focus.trim()
-    ? `\nSpecial learner request / focus angle: "${focus.trim()}"\n`
+    ? `\nSpecial learner focus angle: "${focus.trim()}"\n`
     : "";
 
   const userPrompt = `Subject: ${subject}
@@ -190,14 +284,13 @@ ${focusInstruction}
 Source Lesson Material:
 ${item.content.slice(0, 9500)}
 
-Direct a crisp 6 to 7 scene interactive Course Reel strictly following the SKILL.md rules above. Include concrete diagrams, step sequences, or code traces grounded in this exact lesson.`;
+Direct a crisp 6 to 7 scene interactive course episode grounded in this lesson, including concrete visualQuery terms for realistic photographic/diagram backdrops and realistic sceneObject props.`;
 
   const gateway = createAiGatewayProvider(apiKey);
   const model = gateway(getAiModelName());
 
   let generatedReel: LessonReel | null = null;
 
-  // Attempt 1: Structured generateObject
   try {
     const res = await generateObject({
       model,
@@ -210,7 +303,6 @@ Direct a crisp 6 to 7 scene interactive Course Reel strictly following the SKILL
     log("warn", "course_reel_generate_object_failed", { error: String(err) }, { traceId: params.traceId });
   }
 
-  // Attempt 2: Plain JSON text generation fallback
   if (!generatedReel) {
     try {
       const textRes = await generateText({
@@ -228,26 +320,59 @@ Direct a crisp 6 to 7 scene interactive Course Reel strictly following the SKILL
   if (!generatedReel) {
     return {
       success: false,
-      error: "Could not direct a valid Course Reel storyboard right now. Please try again.",
+      error: "Could not prepare the lesson video right now.",
     };
   }
 
-  // Save in L1 + L2 cache (best-effort)
-  reelL1.set(cacheKey, generatedReel);
+  // Enrich scenes with real photographic / diagram visuals in parallel (best-effort)
+  const existingLessonImages = Array.isArray(item.images)
+    ? (item.images as Array<{ url?: string }>)
+        .map((img) => (typeof img?.url === "string" ? img.url : ""))
+        .filter(isSafeVisualUrl)
+    : [];
+
+  const enrichedScenes = await Promise.all(
+    generatedReel.scenes.map(async (scene, idx) => {
+      // Only fetch photos for scenes that benefit visually (title_hook, visual_story, diagram_flow, or first 3 scenes)
+      const wantsImage =
+        scene.kind === "title_hook" ||
+        scene.kind === "visual_story" ||
+        (idx < 4 && Boolean(scene.visualQuery));
+
+      if (!wantsImage || scene.imageUrl) {
+        return scene;
+      }
+
+      const resolvedUrl = await resolveSceneImage(
+        scene.visualQuery || `${item.title} ${subject}`,
+        existingLessonImages,
+        idx,
+      );
+
+      return resolvedUrl ? { ...scene, imageUrl: resolvedUrl } : scene;
+    }),
+  );
+
+  const finalReel: LessonReel = {
+    ...generatedReel,
+    scenes: enrichedScenes,
+  };
+
+  reelL1.set(cacheKey, finalReel);
   try {
     await supabase.from("lesson_reel_cache" as never).upsert(
       {
         topic_normalized: normTopic,
         subtopic_normalized: normSubtopic,
         focus_normalized: normFocus,
-        reel: generatedReel,
+        reel: finalReel,
         updated_at: new Date().toISOString(),
       } as never,
       { onConflict: "topic_normalized, subtopic_normalized, focus_normalized" },
     );
   } catch {
-    // Graceful fallback when migration hasn't been applied
+    // Graceful fallback
   }
 
-  return { success: true, reel: generatedReel, cached: false };
+  return { success: true, reel: finalReel, cached: false };
 }
