@@ -70,7 +70,7 @@ function PricingPage() {
             qc.invalidateQueries({ queryKey: ["subscription"] });
             qc.invalidateQueries({ queryKey: ["planUsage"] });
             toast.dismiss("payment-callback");
-            toast.success("🎉 Payment successful! You are now a Remispace Pro user.", {
+            toast.success("Payment successful! You are now a Remispace Pro user.", {
               duration: 8000,
             });
             // Clean up URL query parameters without reloading

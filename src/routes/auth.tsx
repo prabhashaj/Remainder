@@ -435,7 +435,7 @@ function AuthPage() {
                   {/* Resend confirmation banner */}
                   {unconfirmedEmail && (
                     <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200 flex flex-col gap-2 animate-in fade-in duration-150">
-                      <p>📧 Your email <span className="font-semibold text-amber-100">{unconfirmedEmail}</span> isn't confirmed yet.</p>
+                      <p>Your email <span className="font-semibold text-amber-100">{unconfirmedEmail}</span> isn't confirmed yet.</p>
                       <button
                         type="button"
                         onClick={resendConfirmation}

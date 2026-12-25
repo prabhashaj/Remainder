@@ -326,7 +326,7 @@ function Dashboard() {
               ))}
               {todaysTasks.length === 0 && (
                 <li className="rounded-2xl bg-muted/40 px-4 py-8 text-center text-sm text-muted-foreground">
-                  ✨ Your list is clear. Add one small step to begin.
+                  Your list is clear. Add one small step to begin.
                 </li>
               )}
             </ul>

@@ -99,7 +99,7 @@ export function QuizModal({
       setSubmitted(true);
       setResultScore(res.score);
       if (res.score >= 60) {
-        toast.success(`🎉 Excellent! You scored ${res.score}% — lesson marked as completed!`, {
+        toast.success(`Excellent! You scored ${res.score}% — lesson marked as completed.`, {
           duration: 6000,
         });
       } else {
@@ -173,7 +173,7 @@ export function QuizModal({
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {resultScore >= 60
-                    ? "🎉 Passed! Lesson automatically marked as completed — no self-check needed."
+                    ? "Passed. Lesson automatically marked as completed."
                     : "Score 60% or higher to automatically pass and complete this lesson."}
                 </p>
               </div>

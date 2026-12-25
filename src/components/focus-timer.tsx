@@ -172,7 +172,7 @@ export function FocusTimerProvider({ children }: { children: ReactNode }) {
           if (prev.sessionType === "pomodoro") {
             if (!prev.isBreak) {
               // Transition Work -> Break (5 mins)
-              toast.info("Work cycle complete! Time for a 5-minute break ☕");
+              toast.info("Work cycle complete. Time for a 5-minute break.");
               return {
                 ...prev,
                 isBreak: true,
@@ -182,7 +182,7 @@ export function FocusTimerProvider({ children }: { children: ReactNode }) {
               };
             } else {
               // Transition Break -> Work (25 mins)
-              toast.info("Break complete! Ready for another focus cycle 🚀");
+              toast.info("Break complete. Ready for another focus cycle.");
               return {
                 ...prev,
                 isBreak: false,

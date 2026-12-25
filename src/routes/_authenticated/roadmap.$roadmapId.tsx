@@ -78,7 +78,7 @@ function RoadmapDetail() {
         const newlyMastered = await checkAndRecordRoadmapCompletion(roadmapId);
         if (newlyMastered) {
           toast.success(
-            `🎉 Skill Mastered! Remi saved "${roadmap?.topic ?? "this roadmap"}" as a completed skill in your memory!`,
+            `Skill mastered. Remi saved "${roadmap?.topic ?? "this roadmap"}" to your memory.`,
             {
               duration: 6000,
             },
@@ -215,7 +215,7 @@ function RoadmapDetail() {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-1">
           {!todayActive ? (
             <p className="text-xs text-amber-600 dark:text-amber-400">
-              ⚡ Keep your {roadmap?.topic ?? "roadmap"} streak alive: Complete a lesson or checkpoint today!
+              Keep your {roadmap?.topic ?? "roadmap"} streak alive: complete a lesson or checkpoint today.
             </p>
           ) : (
             <p className="text-xs text-emerald-600 dark:text-emerald-400">

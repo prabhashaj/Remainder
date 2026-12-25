@@ -316,7 +316,7 @@ function MaterialPage() {
                     className="press rounded-xl text-xs"
                     onClick={() => setShowPasteTranscript(!showPasteTranscript)}
                   >
-                    📋 Paste transcript
+                    Paste transcript
                   </Button>
                   <Button
                     variant="ghost"
@@ -325,7 +325,7 @@ function MaterialPage() {
                     onClick={() => debugTranscript.mutate(videoId)}
                     disabled={debugTranscript.isPending}
                   >
-                    {debugTranscript.isPending ? "Testing…" : "🔍 Test transcript"}
+                    {debugTranscript.isPending ? "Testing…" : "Test transcript"}
                   </Button>
                 </>
               )}
