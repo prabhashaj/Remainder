@@ -1,76 +1,48 @@
-import {
-  ArrowUpRight,
-  BookOpen,
-  Compass,
-  FlaskConical,
-  Globe,
-  GraduationCap,
-  Newspaper,
-  Play,
-  RefreshCw,
-} from "lucide-react";
+import { ArrowUpRight, BookmarkPlus, CheckCircle2, Loader2, RefreshCw } from "lucide-react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import {
-  EXPLORE_KIND_META,
-  type ExploreResource,
-  type ExploreResourceKind,
-} from "@/lib/explore-resources";
-
-function KindIcon({ kind, className }: { kind: ExploreResourceKind; className?: string }) {
-  switch (kind) {
-    case "docs":
-      return <BookOpen className={className} />;
-    case "paper":
-      return <GraduationCap className={className} />;
-    case "interactive":
-      return <FlaskConical className={className} />;
-    case "guide":
-      return <Compass className={className} />;
-    case "video":
-      return <Play className={className} />;
-    default:
-      return <Newspaper className={className} />;
-  }
-}
+import { cleanResourceTitle, type ExploreResource } from "@/lib/explore-resources";
 
 export function ExploreResourcesSection({
   resources,
-  topicLabel,
   loading = false,
   refreshing = false,
+  savedUrls,
   onRefresh,
-  className = "mt-12",
+  onSaveToLibrary,
+  className = "mt-10",
 }: {
   resources: ExploreResource[];
-  topicLabel?: string;
   loading?: boolean;
   refreshing?: boolean;
+  savedUrls?: Set<string>;
   onRefresh?: () => void;
+  onSaveToLibrary?: (resource: ExploreResource, cleanTitle: string) => Promise<void> | void;
   className?: string;
 }) {
+  const [savingUrl, setSavingUrl] = useState<string | null>(null);
+  const [justSavedUrls, setJustSavedUrls] = useState<Set<string>>(new Set());
+
   if (!loading && resources.length === 0) return null;
 
+  const handleSave = async (res: ExploreResource, displayTitle: string) => {
+    if (!onSaveToLibrary || savingUrl === res.url) return;
+    setSavingUrl(res.url);
+    try {
+      await onSaveToLibrary(res, displayTitle);
+      setJustSavedUrls((prev) => new Set(prev).add(res.url.trim().toLowerCase()));
+    } finally {
+      setSavingUrl(null);
+    }
+  };
+
   return (
-    <section
-      className={`font-sans rounded-3xl border border-border/80 bg-card/65 p-5 sm:p-7 shadow-soft backdrop-blur-sm ${className}`}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-start gap-3">
-          <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-2xl border border-primary/30 bg-primary/10 text-primary">
-            <Compass className="size-4" />
-          </div>
-          <div>
-            <h2 className="font-display text-base sm:text-lg font-bold tracking-tight text-foreground">
-              Resources to Explore
-            </h2>
-            <p className="mt-0.5 text-xs sm:text-sm text-muted-foreground">
-              {topicLabel
-                ? `Curated guides, papers, and references to go deeper on ${topicLabel}.`
-                : "Curated guides, papers, and references to explore further."}
-            </p>
-          </div>
-        </div>
+    <section className={`font-sans ${className}`}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-display text-sm font-bold uppercase tracking-wide text-primary">
+          Resources to Explore
+        </h2>
 
         {onRefresh && (
           <Button
@@ -79,89 +51,85 @@ export function ExploreResourcesSection({
             size="sm"
             onClick={onRefresh}
             disabled={loading || refreshing}
-            className="press h-8 gap-1.5 rounded-xl px-3 text-xs text-muted-foreground hover:text-foreground"
+            className="h-7 gap-1.5 rounded-lg px-2 text-xs text-muted-foreground hover:text-foreground"
             title="Find fresh sources for this topic"
           >
-            <RefreshCw className={`size-3.5 ${refreshing ? "animate-spin text-primary" : ""}`} />
-            <span>{refreshing ? "Finding…" : "Refresh sources"}</span>
+            <RefreshCw className={`size-3 ${refreshing ? "animate-spin text-primary" : ""}`} />
+            <span>{refreshing ? "Updating…" : "Refresh"}</span>
           </Button>
         )}
       </div>
 
       {loading ? (
-        <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {[0, 1, 2].map((i) => (
-            <div
-              key={i}
-              className="h-36 animate-pulse rounded-2xl border border-border/60 bg-muted/40 p-4"
-            >
-              <div className="h-5 w-24 rounded-full bg-muted/80" />
-              <div className="mt-3 h-4 w-4/5 rounded bg-muted/80" />
-              <div className="mt-2 h-3 w-full rounded bg-muted/60" />
-              <div className="mt-1.5 h-3 w-2/3 rounded bg-muted/60" />
+        <div className="mt-3 divide-y divide-border/50 border-y border-border/50">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="flex items-center justify-between gap-4 py-3">
+              <div className="h-4 w-2/3 animate-pulse rounded bg-muted/70" />
+              <div className="h-3.5 w-24 animate-pulse rounded bg-muted/50" />
             </div>
           ))}
         </div>
       ) : (
-        <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {resources.map((res) => {
-            const meta = EXPLORE_KIND_META[res.kind] ?? EXPLORE_KIND_META.article;
+        <ol className="mt-3 divide-y divide-border/50 border-y border-border/50">
+          {resources.map((res, idx) => {
+            const displayTitle = cleanResourceTitle(res.title, res.url, res.domain);
+            const normUrl = res.url.trim().toLowerCase();
+            const isSaved = Boolean(savedUrls?.has(normUrl) || justSavedUrls.has(normUrl));
+            const isSaving = savingUrl === res.url;
+
             return (
-              <a
+              <li
                 key={res.url}
-                href={res.url}
-                target="_blank"
-                rel="noreferrer noopener"
-                className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-border/80 bg-background/75 p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/45 hover:bg-background hover:shadow-lift"
+                className="flex items-center justify-between gap-3 py-3"
               >
-                {/* Top Metadata Strip */}
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${meta.badgeClass}`}
+                <a
+                  href={res.url}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="group flex min-w-0 flex-1 items-baseline gap-3 transition-colors"
+                >
+                  <span className="shrink-0 font-mono text-xs text-muted-foreground/70">
+                    {String(idx + 1).padStart(2, "0")}
+                  </span>
+                  <span className="min-w-0 text-sm sm:text-[15px] font-medium text-foreground underline-offset-4 group-hover:text-primary group-hover:underline">
+                    {displayTitle}
+                  </span>
+                  <ArrowUpRight className="size-3.5 shrink-0 translate-y-0.5 text-muted-foreground/70 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-primary" />
+                </a>
+
+                <div className="flex shrink-0 items-center gap-3">
+                  <span className="hidden text-xs text-muted-foreground sm:inline">
+                    {res.domain}
+                  </span>
+
+                  {onSaveToLibrary && (
+                    <button
+                      type="button"
+                      onClick={() => void handleSave(res, displayTitle)}
+                      disabled={isSaved || isSaving}
+                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition-colors ${
+                        isSaved
+                          ? "text-emerald-500 cursor-default"
+                          : "text-muted-foreground hover:bg-muted/70 hover:text-primary cursor-pointer"
+                      }`}
+                      title={isSaved ? "Saved in Library" : "Add to Library"}
+                      aria-label={isSaved ? "Saved in Library" : `Add ${displayTitle} to Library`}
                     >
-                      <KindIcon kind={res.kind} className="size-3" />
-                      {meta.label}
-                    </span>
-                    <ArrowUpRight className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-primary" />
-                  </div>
-
-                  {/* Source Title */}
-                  <h3 className="mt-3 font-display text-sm sm:text-[15px] font-semibold leading-snug text-foreground line-clamp-2 group-hover:text-primary transition-colors">
-                    {res.title}
-                  </h3>
-
-                  {/* Excerpt / Description */}
-                  {res.snippet && (
-                    <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground line-clamp-2">
-                      {res.snippet}
-                    </p>
+                      {isSaving ? (
+                        <Loader2 className="size-3.5 animate-spin text-primary" />
+                      ) : isSaved ? (
+                        <CheckCircle2 className="size-3.5" />
+                      ) : (
+                        <BookmarkPlus className="size-3.5" />
+                      )}
+                      <span>{isSaved ? "Saved" : "Save"}</span>
+                    </button>
                   )}
                 </div>
-
-                {/* Footer Domain & Action */}
-                <div className="mt-4 flex items-center justify-between gap-2 border-t border-border/50 pt-3 text-[11px] text-muted-foreground">
-                  <span className="inline-flex min-w-0 items-center gap-1.5 truncate font-medium">
-                    <img
-                      src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(res.domain)}&sz=32`}
-                      alt=""
-                      loading="lazy"
-                      className="size-3.5 rounded-xs shrink-0"
-                      onError={(e) => {
-                        e.currentTarget.style.display = "none";
-                      }}
-                    />
-                    <Globe className="size-3 shrink-0 opacity-60 hidden" />
-                    <span className="truncate">{res.domain}</span>
-                  </span>
-                  <span className="shrink-0 font-semibold text-primary/90 group-hover:text-primary">
-                    {meta.cta}
-                  </span>
-                </div>
-              </a>
+              </li>
             );
           })}
-        </div>
+        </ol>
       )}
     </section>
   );

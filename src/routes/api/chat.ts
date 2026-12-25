@@ -30,17 +30,28 @@ import { getResearchTools } from "@/lib/chat-tools/research";
 import { getDocumentTools } from "@/lib/chat-tools/documents";
 import { getNotebookTools } from "@/lib/chat-tools/notebook";
 import { getSystemTools } from "@/lib/chat-tools/system";
+import { analyzePromptIntent, OFF_TOPIC_REFUSAL_MESSAGE } from "@/lib/agent-guardrails";
 import { classifyQueryRouting } from "@/lib/agents/router.server";
 
-const SYSTEM_PROMPT = `You are Remi, an intelligent AI tutor and workspace assistant inside Remispace.
+const SYSTEM_PROMPT = `You are Remi, a focused AI tutor, research partner, and study workspace assistant inside Remispace.
+
+Scope & Safety Guardrail (STRICT):
+- ONLY engage with:
+  1. Education, studying, academic subjects, STEM, coding, languages, writing, career skills, and technical or scientific research.
+  2. Workspace productivity: tasks, goals, milestones, study schedules, roadmaps, flashcards, quizzes, study notebooks, and uploaded study materials.
+  3. Polite greetings, thank-yous, or questions about how Remispace works.
+- POLITELY DECLINE anything clearly outside education, research, or study productivity (such as celebrity gossip, dating advice, betting/gambling, game cheats/cracks, NSFW content, harmful exploits, or unrelated entertainment chit-chat) and invite the user back to a learning or research topic.
 
 Core Rules:
 1. Tone: Warm, clear, direct, and structured across any subject.
 2. NO EMOJIS: Never use emojis anywhere in responses, headings, or markdown.
 3. Math & Code: Format formulas/variables in LaTeX ($inline$ or $$block$$). Wrap code in fenced markdown blocks with language tags.
-4. Grounding: Never fabricate links, citations, image URLs, or facts from external sources. Append a '### Sources' section with links when using web/paper search.
-5. Roadmaps: When a user asks to learn a new topic, ask 3-4 brief diagnostic questions (background, goal, weekly hours, focus) BEFORE calling \`createRoadmap\`, unless they explicitly ask for instant generation.
-6. Tools: Use available tools when needed (e.g. \`searchPhotos\` for images rendered as \`![caption](image_url)\`, \`readDocument\` for uploaded files, \`saveMemory\` for user preferences/goals, and \`deepResearch\` only when Deep Research Mode is active).`;
+4. Grounding: Never fabricate links, citations, image URLs, YouTube links, or facts from external sources. Append a '### Sources' section with links when using web/paper search.
+5. Intent-Driven Media:
+   - Only include images (\`![caption](image_url)\` via \`searchPhotos\`) or videos (via \`searchVideos\` in a \`### Recommended Videos\` section) when the prompt intent calls for visual diagrams or video tutorials, or when explicitly requested.
+   - For text-only Q&A, greetings, short definitions, or workspace actions, answer cleanly WITHOUT adding unrequested images or videos.
+6. Roadmaps: When a user asks to learn a new topic, check their background level (beginner, intermediate, or advanced) and main goal; ask at most 2-3 brief clarifying questions if neither level nor goal is clear, OR invoke \`createRoadmap\` right away when they provide details or request immediate creation. Remember intermediate roadmaps always include a smooth foundation bridge phase rather than skipping essentials abruptly.
+7. Tools: Use available tools purposefully (\`searchPhotos\`, \`searchVideos\`, \`readDocument\`, \`saveMemory\`, and \`deepResearch\` only when Deep Research Mode is active).`;
 
 type ChatBody = {
   messages?: unknown;
@@ -312,21 +323,21 @@ export const Route = createFileRoute("/api/chat")({
             .join(" ")
             .trim() ?? "";
 
-        const isSimpleGreeting =
-          !isDeepResearch &&
-          !topicItemId &&
-          !activePageId &&
-          rawUploaded.length === 0 &&
-          rawAttachments.length === 0 &&
-          /^(hi|hello|hey|yo|sup|good\s+(morning|afternoon|evening)|thanks|thank\s+you|ok|okay|bye|how\s+are\s+you)[.!?\s]*$/i.test(
-            lastUserText,
-          );
+        const localIntent = analyzePromptIntent(lastUserText, {
+          hasTopicItem: Boolean(topicItemId),
+          hasActivePage: Boolean(activePageId),
+          hasAttachments: rawUploaded.length > 0 || rawAttachments.length > 0,
+          isDeepResearch,
+        });
 
-        const isObviousWorkspaceAction =
-          /\b(roadmap|curriculum|create\s+a?\s*task|create\s+a?\s*goal|notebook|flashcard)\b/i.test(lastUserText);
+        const isSimpleGreeting = localIntent.isGreeting;
+        const isObviousWorkspaceAction = localIntent.scope === "workspace_action";
 
         const recentTurnsForRouting =
-          !isDeepResearch && !isSimpleGreeting && !isObviousWorkspaceAction && lastUserText.trim().length > 3
+          !isDeepResearch &&
+          !isSimpleGreeting &&
+          localIntent.scope !== "off_topic" &&
+          lastUserText.trim().length > 3
             ? uiMessages
                 .slice(-4)
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -877,6 +888,43 @@ Title: "${curPage.title}"
           }
         }
 
+        // Guardrail refusal if classified off-topic deterministically or with high confidence
+        const isOffTopicBlocked =
+          !isDeepResearch &&
+          !topicItemId &&
+          !activePageId &&
+          rawUploaded.length === 0 &&
+          rawAttachments.length === 0 &&
+          (localIntent.scope === "off_topic" ||
+            (routingResult?.domain_scope === "off_topic" && routingResult.confidence === "high"));
+
+        if (isOffTopicBlocked) {
+          const textPartId = generateId();
+          const refusalStream = createUIMessageStream({
+            execute: async ({ writer }) => {
+              writer.write({ type: "text-start", id: textPartId });
+              writer.write({ type: "text-delta", id: textPartId, delta: OFF_TOPIC_REFUSAL_MESSAGE });
+              writer.write({ type: "text-end", id: textPartId });
+              await persistAssistant(OFF_TOPIC_REFUSAL_MESSAGE);
+            },
+          });
+          const refusalRes = createUIMessageStreamResponse({ stream: refusalStream });
+          refusalRes.headers.set("X-Trace-Id", traceId);
+          return refusalRes;
+        }
+
+        // Determine prompt media intent (none | images | videos | both)
+        const wantImages =
+          localIntent.mediaIntent === "images" ||
+          localIntent.mediaIntent === "both" ||
+          routingResult?.media_intent === "images" ||
+          routingResult?.media_intent === "both";
+        const wantVideos =
+          localIntent.mediaIntent === "videos" ||
+          localIntent.mediaIntent === "both" ||
+          routingResult?.media_intent === "videos" ||
+          routingResult?.media_intent === "both";
+
         // Select only relevant tool groups for this turn so small/chat requests stay well under provider TPM caps (e.g. Groq 8,000 TPM)
         const recentContextText = uiMessages
           .slice(-2)
@@ -935,10 +983,11 @@ Title: "${curPage.title}"
           if (/\b(docs|documentation|api|sdk|library|framework|react|python|typescript|next|tailwind|supabase)\b/i.test(recentContextText)) {
             selectedTools["searchDocs"] = researchTools["searchDocs"];
           }
-          if (/\b(photo|photos|image|images|picture|pictures|diagram|visual|show\s+me)\b/i.test(recentContextText)) {
+          if (wantImages) {
             selectedTools["searchPhotos"] = researchTools["searchPhotos"];
           }
-          if (/\b(video|videos|youtube|lecture|lectures|tutorial|tutorials|course|courses|watch)\b/i.test(recentContextText)) {
+          if (wantVideos) {
+            selectedTools["searchVideos"] = researchTools["searchVideos"];
             selectedTools["researchResources"] = researchTools["researchResources"];
           }
           if (/\b(weather|temperature|forecast|rain|climate)\b/i.test(recentContextText)) {
@@ -958,7 +1007,20 @@ Title: "${curPage.title}"
           }
         }
 
-        let finalSystemPrompt = `${systemPrompt}${routingDirective}`;
+        let mediaDirective = "";
+        if (!isDeepResearch && !isSimpleGreeting) {
+          if (wantImages && wantVideos) {
+            mediaDirective = `\n\nMEDIA DIRECTIVE: Prompt intent benefits from BOTH visual diagrams and videos. Call \`searchPhotos\` (embed 1-2 clean \`![caption](url)\` diagrams) AND \`searchVideos\` (include 1-2 verified YouTube links in '### Recommended Videos').`;
+          } else if (wantImages) {
+            mediaDirective = `\n\nMEDIA DIRECTIVE: Prompt intent benefits from a visual diagram/illustration. Call \`searchPhotos\` and include 1 clean \`![caption](url)\` image inline.`;
+          } else if (wantVideos) {
+            mediaDirective = `\n\nMEDIA DIRECTIVE: Prompt intent benefits from video tutorials/walkthroughs. Call \`searchVideos\` and include 1-2 verified YouTube links in a '### Recommended Videos' section.`;
+          } else {
+            mediaDirective = `\n\nMEDIA DIRECTIVE: Prompt intent is best served cleanly with text/formulas/code only. Do NOT insert unrequested images or video links.`;
+          }
+        }
+
+        let finalSystemPrompt = `${systemPrompt}${routingDirective}${mediaDirective}`;
         if (body.deepResearch) {
           finalSystemPrompt += `\n\nCRITICAL DIRECTIVE: The user has EXPLICITLY activated Deep Research Mode. You MUST immediately call the \`deepResearch\` tool. After the tool returns its result, output ONLY a single short sentence: "Deep research complete — see the report card below." Do NOT repeat or re-summarize the report text.`;
         }

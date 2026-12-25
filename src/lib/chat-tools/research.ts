@@ -7,6 +7,8 @@ import type { Database } from "@/integrations/supabase/types";
 import { runResearch } from "@/lib/agents/research.server";
 import { runDeepResearch } from "@/lib/agents/deep-research.server";
 import { searchTopicPhotos, tavilySearch } from "@/lib/tavily.server";
+import { extractYouTubeId, getYouTubeWatchUrl } from "@/lib/youtube";
+import { searchYouTubeDirect } from "@/lib/youtube.server";
 import {
   searchArxivServer,
   searchPapersServer,
@@ -265,7 +267,7 @@ export function getResearchTools(
 
     searchPhotos: tool({
       description:
-        "Search the web for the best relevant image, photo, or diagram for a topic. Use ONLY when the user explicitly asks to see or get an image, photo, or diagram. Returns 1 highly relevant web image.",
+        "Search the web for a clean educational diagram, chart, photo, or visual illustration for a topic when a visual aids understanding or when requested by the user.",
       inputSchema: z.object({
         query: z.string().describe("The visual topic or image search query"),
       }),
@@ -275,13 +277,78 @@ export function getResearchTools(
           async () => {
             const res = await searchTopicPhotos(query);
             const photos = res
-              .slice(0, 1)
+              .slice(0, 2)
               .map((img) => ({ url: img.url, caption: img.description ?? query }));
             return {
               query,
               photos,
               instruction:
-                "Render the single relevant photo in your response text using markdown image syntax: ![caption](url). Do NOT call this tool multiple times.",
+                "Render 1-2 relevant images cleanly in your response using markdown syntax: ![caption](url). Never fabricate image URLs.",
+            };
+          },
+          supabase,
+          userId,
+          traceId,
+          threadId,
+          { query },
+        ),
+    }),
+
+    searchVideos: tool({
+      description:
+        "Find verified, high-signal educational YouTube videos or lectures for a topic when videos are helpful or requested. Returned watch URLs are rendered automatically as interactive video players in chat.",
+      inputSchema: z.object({
+        query: z.string().describe("Focused educational video search query"),
+      }),
+      execute: async ({ query }: { query: string }) =>
+        wrapTool(
+          "searchVideos",
+          async () => {
+            const [direct, fallback] = await Promise.all([
+              searchYouTubeDirect(query, 4),
+              tavilySearch(`${query} site:youtube.com`, { maxResults: 4, depth: "basic" }),
+            ]);
+
+            const seen = new Set<string>();
+            const videos: Array<{
+              title: string;
+              url: string;
+              youtube_id: string;
+              channel?: string;
+            }> = [];
+
+            for (const v of direct) {
+              const id = extractYouTubeId(v.id || v.url);
+              if (!id || seen.has(id)) continue;
+              seen.add(id);
+              videos.push({
+                title: v.title,
+                url: getYouTubeWatchUrl(id),
+                youtube_id: id,
+                channel: v.channel,
+              });
+              if (videos.length >= 2) break;
+            }
+
+            if (videos.length < 2) {
+              for (const r of fallback.results) {
+                const id = extractYouTubeId(r.url);
+                if (!id || seen.has(id)) continue;
+                seen.add(id);
+                videos.push({
+                  title: r.title,
+                  url: getYouTubeWatchUrl(id),
+                  youtube_id: id,
+                });
+                if (videos.length >= 2) break;
+              }
+            }
+
+            return {
+              query,
+              videos,
+              instruction:
+                "Include 1-2 of these exact YouTube watch links in a short '### Recommended Videos' section so Remispace renders interactive embedded players inline. Only cite URLs returned above.",
             };
           },
           supabase,

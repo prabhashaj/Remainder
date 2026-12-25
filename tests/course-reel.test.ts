@@ -1,11 +1,16 @@
 import { describe, expect, test } from "bun:test";
 
+import { analyzePromptIntent } from "../src/lib/agent-guardrails";
+import {
+  buildLevelTransitionDirectives,
+  normalizeDifficultyLevel,
+} from "../src/lib/agents/planner.server";
 import {
   buildBrowserTimedVideoProps,
   extractReelJson,
   normalizeStudioVideoProps,
 } from "../src/lib/course-reel-schema";
-import { classifyExploreKind, curateExploreResources } from "../src/lib/explore-resources";
+import { classifyExploreKind, cleanResourceTitle, curateExploreResources } from "../src/lib/explore-resources";
 import {
   findChunkTokenSpan,
   resolveWordDomIndex,
@@ -223,5 +228,58 @@ describe("explore-resources curation", () => {
 
     expect(curated.map((r) => r.title)).toEqual(["Docs 1", "Docs 2", "Paper"]);
     expect(curated[2]?.kind).toBe("paper");
+  });
+
+  test("cleanResourceTitle strips emojis, markdown headings, and expands bare brand titles", () => {
+    expect(
+      cleanResourceTitle("🧠 ## ML/DL Interview Series — K-Means", "https://example.com/a", "example.com"),
+    ).toBe("ML/DL Interview Series — K-Means");
+
+    expect(
+      cleanResourceTitle(
+        "Medium",
+        "https://medium.com/@author/k-means-clustering-deep-dive-1a2b3c4d5e",
+        "medium.com",
+      ),
+    ).toBe("K Means Clustering Deep Dive");
+  });
+});
+
+describe("agent-guardrails & intent routing", () => {
+  test("permits greetings and blocks blatant off-topic non-educational queries", () => {
+    const greet = analyzePromptIntent("Hello! What can you help me with?");
+    expect(greet.scope).toBe("greeting_or_help");
+    expect(greet.isGreeting).toBe(true);
+    expect(greet.mediaIntent).toBe("none");
+
+    const offTopic = analyzePromptIntent("Give me celebrity gossip and gambling parlay picks");
+    expect(offTopic.scope).toBe("off_topic");
+
+    const eduQuery = analyzePromptIntent("Explain the physics behind curveballs");
+    expect(eduQuery.scope).toBe("educational_or_research");
+  });
+
+  test("selects images, videos, both, or text-only based on prompt intent", () => {
+    expect(analyzePromptIntent("Define idempotency in REST APIs").mediaIntent).toBe("none");
+    expect(analyzePromptIntent("Explain how transformer architecture works").mediaIntent).toBe("images");
+    expect(analyzePromptIntent("Best video tutorials for learning Kubernetes").mediaIntent).toBe("videos");
+    expect(
+      analyzePromptIntent("Show me a diagram and video explaining neural networks").mediaIntent,
+    ).toBe("both");
+  });
+});
+
+describe("roadmap difficulty calibration & smooth transitions", () => {
+  test("normalizes levels and enforces foundation bridge for intermediate learners", () => {
+    expect(normalizeDifficultyLevel("intermediate")).toBe("intermediate");
+    expect(normalizeDifficultyLevel("Senior / Advanced")).toBe("advanced");
+    expect(normalizeDifficultyLevel("just starting")).toBe("beginner");
+
+    const intermediateGuide = buildLevelTransitionDirectives("intermediate", "System Design");
+    expect(intermediateGuide).toContain("Foundations & Prerequisite Bridge");
+    expect(intermediateGuide).toContain("Transition to Architecture");
+
+    const advancedGuide = buildLevelTransitionDirectives("advanced", "Distributed Databases");
+    expect(advancedGuide).toContain("First-Principles Alignment");
   });
 });

@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
 import {
   ArrowLeft,
   ChevronRight,
@@ -12,7 +11,6 @@ import {
 } from "lucide-react";
 
 import { toast } from "sonner";
-import { ExploreResourcesSection } from "@/components/explore-resources-section";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Progress } from "@/components/ui/progress";
@@ -28,7 +26,6 @@ import {
   updateRoadmapItem,
   type RoadmapItem,
 } from "@/lib/db";
-import { fetchRoadmapExploreResources } from "@/lib/lesson.functions";
 
 export const Route = createFileRoute("/_authenticated/roadmap/$roadmapId")({
   head: () => ({
@@ -55,23 +52,10 @@ function RoadmapDetail() {
   const { roadmapId } = Route.useParams();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const runFetchRoadmapExplore = useServerFn(fetchRoadmapExploreResources);
 
   const { data: roadmap } = useQuery({
     queryKey: ["roadmap", roadmapId],
     queryFn: () => fetchRoadmap(roadmapId),
-  });
-  const { data: exploreResources = [], isLoading: exploreLoading } = useQuery({
-    queryKey: ["roadmap-explore-resources", roadmapId],
-    queryFn: () => runFetchRoadmapExplore({ data: { roadmapId } }),
-    enabled: Boolean(roadmapId && roadmap),
-  });
-  const refreshExplore = useMutation({
-    mutationFn: () => runFetchRoadmapExplore({ data: { roadmapId, forceRefresh: true } }),
-    onSuccess: (fresh) => {
-      qc.setQueryData(["roadmap-explore-resources", roadmapId], fresh);
-      toast.success("Refreshed sources to explore!");
-    },
   });
   const { data: items = [] } = useQuery({
     queryKey: ["roadmap-items", roadmapId],
@@ -383,17 +367,6 @@ function RoadmapDetail() {
           </section>
         ))}
       </div>
-
-      {roadmap && (
-        <ExploreResourcesSection
-          resources={exploreResources}
-          topicLabel={roadmap.topic}
-          loading={exploreLoading}
-          refreshing={refreshExplore.isPending}
-          onRefresh={() => refreshExplore.mutate()}
-          className="mt-10"
-        />
-      )}
 
       <div className="mt-8 flex flex-wrap gap-2">
         <Button asChild variant="outline" className="press gap-1.5 rounded-2xl">

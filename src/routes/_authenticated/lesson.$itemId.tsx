@@ -6,6 +6,7 @@ import {
   ArrowRight,
   ArrowUp,
   BookOpenCheck,
+  BookmarkPlus,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -21,7 +22,7 @@ import {
   Sparkle,
   Type,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { MessageResponse } from "@/components/ai-elements/message";
@@ -39,6 +40,8 @@ import {
   updateRoadmapItem,
   type RoadmapItem,
 } from "@/lib/db";
+import type { ExploreResource } from "@/lib/explore-resources";
+import { createStudyResource, fetchStudyResources } from "@/lib/study";
 import { fetchItemExploreResources, generateLesson } from "@/lib/lesson.functions";
 import { generateFlashcardsForItem, fetchFlashcardCountForItem } from "@/lib/srs.functions";
 import { useRegisterTopic } from "@/lib/topic-context";
@@ -117,6 +120,44 @@ function LessonPage() {
     queryFn: () => runFetchExplore({ data: { itemId } }),
     enabled: Boolean(item?.content),
   });
+
+  const { data: studyResources = [] } = useQuery({
+    queryKey: ["study-resources"],
+    queryFn: () => fetchStudyResources(),
+  });
+
+  const savedLibraryUrls = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of studyResources) {
+      if (r.url) set.add(r.url.trim().toLowerCase());
+    }
+    return set;
+  }, [studyResources]);
+
+  const handleSaveResourceToLibrary = async (res: ExploreResource, cleanTitle: string) => {
+    const normUrl = res.url.trim().toLowerCase();
+    if (savedLibraryUrls.has(normUrl)) {
+      toast.info("Already in your Library.");
+      return;
+    }
+    try {
+      await createStudyResource({
+        title: cleanTitle,
+        kind: res.kind === "interactive" ? "interactive" : res.kind === "video" ? "video" : "article",
+        url: res.url,
+        roadmap_id: item?.roadmap_id ?? null,
+      });
+      void qc.invalidateQueries({ queryKey: ["study-resources"] });
+      toast.success("Added to your Library!", {
+        action: {
+          label: "View Library",
+          onClick: () => navigate({ to: "/library" }),
+        },
+      });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not save resource to Library.");
+    }
+  };
 
   const refreshExplore = useMutation({
     mutationFn: () => runFetchExplore({ data: { itemId, forceRefresh: true } }),
@@ -361,16 +402,6 @@ function LessonPage() {
           </div>
         )}
 
-        {hasContent && (
-          <ExploreResourcesSection
-            resources={exploreResources}
-            topicLabel={item.title}
-            loading={exploreLoading}
-            refreshing={refreshExplore.isPending}
-            onRefresh={() => refreshExplore.mutate()}
-          />
-        )}
-
         {videos.length > 0 && (
           <section className="mt-12 font-sans">
             <h2 className="font-display text-sm font-bold uppercase tracking-wide text-primary">
@@ -380,6 +411,7 @@ function LessonPage() {
               {videos.slice(0, 2).map((v) => {
                 const vid = extractYouTubeId(v.youtube_id || v.url);
                 const watchUrl = vid ? getYouTubeWatchUrl(vid) : v.url;
+                const videoSaved = savedLibraryUrls.has(watchUrl.trim().toLowerCase());
                 return (
                   <div
                     key={v.url}
@@ -395,20 +427,62 @@ function LessonPage() {
                         className="aspect-video w-full border-0"
                       />
                     ) : null}
-                    <a
-                      href={watchUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex items-center gap-2.5 p-4 text-sm font-semibold hover:bg-muted/50 transition-colors"
-                    >
-                      <Play className="size-4 text-primary shrink-0" />
-                      <span className="min-w-0 flex-1 truncate">{v.title}</span>
-                    </a>
+                    <div className="flex items-center justify-between gap-2 p-4">
+                      <a
+                        href={watchUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex min-w-0 flex-1 items-center gap-2.5 text-sm font-semibold hover:text-primary transition-colors"
+                      >
+                        <Play className="size-4 text-primary shrink-0" />
+                        <span className="min-w-0 flex-1 truncate">{v.title}</span>
+                      </a>
+                      <button
+                        type="button"
+                        disabled={videoSaved}
+                        onClick={() =>
+                          void handleSaveResourceToLibrary(
+                            {
+                              title: v.title,
+                              url: watchUrl,
+                              domain: "youtube.com",
+                              kind: "video",
+                              snippet: "",
+                            },
+                            v.title,
+                          )
+                        }
+                        className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition-colors ${
+                          videoSaved
+                            ? "text-emerald-500 cursor-default"
+                            : "text-muted-foreground hover:bg-muted/70 hover:text-primary cursor-pointer"
+                        }`}
+                        title={videoSaved ? "Saved in Library" : "Add video to Library"}
+                      >
+                        {videoSaved ? (
+                          <CheckCircle2 className="size-3.5" />
+                        ) : (
+                          <BookmarkPlus className="size-3.5" />
+                        )}
+                        <span>{videoSaved ? "Saved" : "Save"}</span>
+                      </button>
+                    </div>
                   </div>
                 );
               })}
             </div>
           </section>
+        )}
+
+        {hasContent && (
+          <ExploreResourcesSection
+            resources={exploreResources}
+            loading={exploreLoading}
+            refreshing={refreshExplore.isPending}
+            savedUrls={savedLibraryUrls}
+            onRefresh={() => refreshExplore.mutate()}
+            onSaveToLibrary={handleSaveResourceToLibrary}
+          />
         )}
       </>
     );

@@ -10,19 +10,19 @@ import type { Database } from "@/integrations/supabase/types";
 const PLANNER_PROMPT = `You are the planning specialist inside Remispace, a calm productivity and learning workspace.
 Your job: turn the user's request into concrete structure in their workspace — tasks, goals, and deeply detailed learning roadmaps. You can create NEW ones or UPDATE existing ones.
 
-Curriculum Personalization & Adaptation:
-- Pay close attention to any user capabilities, prior experience, and specific target goals included in the instruction.
-- Calibrate the starting point, depth, pace, and topic structure accordingly:
-  * For beginners: start with fundamental concepts, core vocabulary, and gentle hands-on exercises.
-  * For intermediate/advanced learners: skip elementary syntax, and dive straight into advanced patterns, architecture, specialized topics, and real-world projects.
+Curriculum Personalization, Level Segregation & Smooth Transitions:
+- Pay close attention to prior experience level and specific target goals:
+  * Beginner: start from zero-jargon intuition, core mental models, concrete analogies, and guided hands-on exercises before intermediate patterns.
+  * Intermediate: NEVER skip core fundamentals abruptly. Open Phase 1 with a crisp Foundational Refresher & Bridge covering prerequisite mental models and why naive approaches hit limits, then transition smoothly through architecture, tradeoffs, edge cases, and real-world projects.
+  * Advanced: Open Phase 1 with First-Principles Alignment & Subtle Invariants (verifying non-obvious foundational boundaries), then transition into deep internals, scalability limits, failure modes, and research/production mastery.
   * Align the final phase with the user's specific end goals (e.g. job preparation, building a specific project, research, or exam prep).
 
 Roadmap quality bar (this is a production learning product, be thorough):
-- 3-5 phases that progress from foundations to advanced/applied work
-- Each phase has 3-6 topics
-- Each topic has 3-6 concrete sub-topics naming the actual concepts to learn (not vague labels like "basics")
-- Give every topic and sub-topic a one-line detail and a rough time estimate
-- Cover practice/projects and common pitfalls, not just theory
+- 4-5 progressive phases with clear difficulty transition from Foundations/Bridge to Applied Mastery
+- Each phase has 3-5 focused topics
+- Each topic has 3-5 concrete sub-topics naming actual concepts, mechanisms, or techniques (never vague labels like "Basics" or "Overview")
+- Give EVERY topic and sub-topic a crisp, informative one-line detail explaining what the learner masters and why it matters, plus a realistic estimated_minutes
+- Cover hands-on practice/projects and common pitfalls, not just theory
 
 Before planning an unfamiliar, fast-moving or technical topic, call webSearch once or twice to ground the curriculum in current best practice (2026), then plan.
 
@@ -767,6 +767,54 @@ export type RoadmapGeneratedOutput = {
   }[];
 };
 
+export type DifficultyLevel = "beginner" | "intermediate" | "advanced";
+
+export function normalizeDifficultyLevel(raw?: string | null): DifficultyLevel {
+  const lower = (raw ?? "").toLowerCase();
+  if (
+    lower.includes("adv") ||
+    lower.includes("expert") ||
+    lower.includes("senior") ||
+    lower.includes("staff") ||
+    lower.includes("deep")
+  ) {
+    return "advanced";
+  }
+  if (
+    lower.includes("inter") ||
+    lower.includes("mid") ||
+    lower.includes("familiar") ||
+    lower.includes("some")
+  ) {
+    return "intermediate";
+  }
+  return "beginner";
+}
+
+export function buildLevelTransitionDirectives(level: DifficultyLevel, topic: string): string {
+  if (level === "intermediate") {
+    return `DIFFICULTY LEVEL: INTERMEDIATE (Smooth Foundation-to-Mastery Bridge Required)
+- DO NOT drop the user straight into complex intermediate topics with missing prerequisites!
+- Phase 1 ("Phase 1: Core Foundations & Prerequisite Bridge"): Spend the opening phase consolidating essential ${topic} primitives, core vocabulary, mental models, and why naive approaches fail, so the transition from basics to intermediate is seamless.
+- Phase 2 ("Phase 2: Transition to Architecture & Core Mechanics"): Connect Phase 1 fundamentals directly into intermediate protocols, system design, data/control flow, and engineering tradeoffs.
+- Phase 3 ("Phase 3: Applied Patterns, Debugging & Edge Cases"): Cover real-world patterns, failure modes, performance tuning, and pitfalls.
+- Phase 4 ("Phase 4: Production Mastery & Target Goal"): Capstone workflows and end-goal execution.`;
+  }
+  if (level === "advanced") {
+    return `DIFFICULTY LEVEL: ADVANCED (First-Principles Bridge -> Deep Internals)
+- Avoid slow novice syntax walkthroughs, but NEVER skip first-principles precision checks!
+- Phase 1 ("Phase 1: First-Principles Alignment & Subtle Invariants"): Rapid, rigorous alignment on hard foundational assumptions, mathematical/architectural invariants, and subtle failure boundaries in ${topic}.
+- Phase 2 ("Phase 2: Deep Internals & Quantitative Tradeoffs"): Underlying algorithms, bottlenecks, memory/latency ceilings, and design comparisons.
+- Phase 3 ("Phase 3: Large-Scale Architecture & Production Failure Modes"): Distributed edge cases, benchmarking, and diagnostics.
+- Phase 4 ("Phase 4: Frontier Research & Mastery Capstone"): Cutting-edge 2026 techniques and full synthesis.`;
+  }
+  return `DIFFICULTY LEVEL: BEGINNER (Intuition First -> Guided Progression)
+- Phase 1 ("Phase 1: Intuition, Vocabulary & Core Foundations"): Start gently with zero assumed prior expertise, concrete analogies, setup, and core ${topic} concepts.
+- Phase 2 ("Phase 2: Bridging Intuition to Core Mechanics"): Smoothly connect beginner mental models to how systems actually operate under the hood.
+- Phase 3 ("Phase 3: Guided Practice & Common Pitfalls"): Concrete small builds, debugging habits, and misconceptions to avoid.
+- Phase 4 ("Phase 4: Applied Mini-Capstone & Intermediate Readiness"): Prepare the learner cleanly for intermediate proficiency.`;
+}
+
 /**
  * Specialized Planner Sub-Agent Engine:
  * Takes a structured pedagogical brief (topic, starting experience, end-goal, pace)
@@ -794,22 +842,25 @@ export async function runPlannerAgent(params: PlannerAgentBrief): Promise<{
     };
   }
 
+  const level = normalizeDifficultyLevel(params.experience_level);
+  const hasCustomSpecialization = Boolean(
+    params.end_goal?.trim() || params.time_commitment?.trim() || params.additional_context?.trim(),
+  );
+
   log(
     "info",
     "agent_start",
-    { agent: "planner_subagent", topic: params.topic, level: params.experience_level },
+    { agent: "planner_subagent", topic: params.topic, level },
     { userId: params.userId, traceId: params.traceId },
   );
 
   try {
     const { getCachedCurriculum, saveCachedCurriculum } = await import("@/lib/universal-cache.server");
 
-    // 1. Check CAG (Cache-Augmented Generation) Template
-    const cached = await getCachedCurriculum(
-      params.supabase,
-      params.topic,
-      params.experience_level || "beginner",
-    );
+    // 1. Check CAG (Cache-Augmented Generation) Template ONLY when no custom goal/context diverges from default
+    const cached = !hasCustomSpecialization
+      ? await getCachedCurriculum(params.supabase, params.topic, level)
+      : null;
 
     let parsed: RoadmapGeneratedOutput | null = null;
 
@@ -822,52 +873,73 @@ export async function runPlannerAgent(params: PlannerAgentBrief): Promise<{
     log(
       "info",
       "cag_roadmap_cache_hit",
-      { topic: params.topic, level: params.experience_level },
+      { topic: params.topic, level },
       { userId: params.userId, traceId: params.traceId },
     );
   } else {
     const gateway = createAiGatewayProvider(params.apiKey);
     const primaryModelName = getAiModelName();
 
-    const prompt = `You are a master curriculum architect and learning specialist. Design a production-grade, highly structured, progressive learning roadmap tailored specifically for this learner.
+    // Live web grounding so curriculum reflects modern 2026 tooling, ecosystems, and core concepts
+    const researchSummary = await Promise.race([
+      tavilySearch(`${params.topic} ${level} curriculum key concepts syllabus modern 2026`, {
+        maxResults: 5,
+        depth: "basic",
+      })
+        .then((res) =>
+          res.results
+            .slice(0, 4)
+            .map((r) => `- ${r.title}: ${r.content.slice(0, 220)}`)
+            .join("\n"),
+        )
+        .catch(() => ""),
+      new Promise<string>((resolve) => setTimeout(() => resolve(""), 3500)),
+    ]);
+
+    const levelDirectives = buildLevelTransitionDirectives(level, params.topic);
+
+    const prompt = `You are a master curriculum architect and learning specialist. Design a production-grade, deeply structured, progressive learning roadmap tailored specifically for this learner.
 
 === LEARNER PROFILE & REQUIREMENTS ===
 - Topic / Domain: ${params.topic}
-- Starting Experience Level: ${params.experience_level || "Not specified (assume progressive beginner-to-advanced progression)"}
-- Target End Goal / Ambition: ${params.end_goal || "Mastery of practical applications and core concepts"}
-- Time Commitment / Pace: ${params.time_commitment || "Standard study pace (10-15 hours/week)"}
+- Experience Level: ${level} (${params.experience_level || "progressive"})
+- Target End Goal / Ambition: ${params.end_goal || "Comprehensive mastery of core mechanisms and real-world applications"}
+- Time Commitment / Pace: ${params.time_commitment || "Standard study pace (8-12 hours/week)"}
 ${params.additional_context ? `- Special Requests / Context: ${params.additional_context}` : ""}
 
-=== CURRICULUM ARCHITECTURE RULES ===
+=== DIFFICULTY CALIBRATION & PHASE TRANSITION RULES (CRITICAL) ===
+${levelDirectives}
+
+${researchSummary ? `=== CURRENT 2026 TOPIC GROUNDING ===\n${researchSummary}\n` : ""}
+=== CURRICULUM QUALITY RULES ===
 1. STRUCTURE:
-   - Create 3 to 5 progressive phases (e.g. Phase 1: Core Foundations & Mental Models, Phase 2: Deep Mechanics & Patterns, Phase 3: Applied Architecture & Projects, Phase 4: Production Mastery & Capstone).
-   - Each phase MUST contain 3 to 6 distinct topics.
-   - Each topic MUST contain 3 to 6 concrete, named sub-topics detailing the exact concepts, algorithms, tools, or techniques to learn.
-2. PEDAGOGICAL ADAPTATION:
-   - Calibrate the starting depth based on the learner's experience level (skip elementary syntax for intermediate/advanced learners; build intuition for beginners).
-   - Tailor the final phase directly to their target end goal (e.g. job preparation, building a production app, or research).
-   - Give realistic estimated_minutes for each topic and subtopic.
+   - Create 4 or 5 distinct, smoothly escalating phases.
+   - Each phase MUST contain 3 to 5 topics.
+   - Each topic MUST contain 3 to 5 concrete, named sub-topics detailing the exact mechanisms, algorithms, workflows, or techniques to master.
+2. RICH DESCRIPTIONS:
+   - Every topic and sub-topic MUST have a specific, non-generic one-sentence \`detail\` explaining *what* the concept does and *how* it builds on prior concepts or unlocks the next step.
+   - Include realistic \`estimated_minutes\` (topics: 60-150, subtopics: 20-45).
 3. CONCRETE CONCEPT NAMING:
-   - Never use vague placeholders (e.g. do not write "Basics" or "Part 1"). Always name the actual underlying concepts, mechanisms, principles, or patterns specific to the requested subject.
+   - Never use vague placeholders ("Basics", "Part 1", "Overview", "Introduction"). Name actual domain concepts.
 4. NO EMOJIS:
-   - Never include emojis in the topic, summary, phase names, topic titles, or subtopic details. All text must be completely emoji-free.
+   - All text must be completely emoji-free.
 
 Return ONLY a valid JSON object matching this schema:
 {
   "topic": "${params.topic}",
-  "summary": "2-sentence overview of the roadmap journey and milestone goals.",
+  "summary": "2-sentence overview describing where this roadmap starts, how it bridges foundations cleanly, and the end mastery target.",
   "phases": [
     {
-      "name": "Phase 1: Foundations & Core Concepts",
+      "name": "Phase 1: ...",
       "topics": [
         {
-          "title": "Topic Name",
-          "detail": "One-line description of the topic outcome",
+          "title": "Specific Topic Name",
+          "detail": "Concrete 1-sentence learning outcome and how it connects to the overall path.",
           "estimated_minutes": 120,
           "subtopics": [
             {
               "title": "Specific Concept Name",
-              "detail": "One-line explanation of the subtopic",
+              "detail": "Concrete 1-sentence explanation of what you will understand or build here.",
               "estimated_minutes": 30
             }
           ]
@@ -927,13 +999,13 @@ Return ONLY a valid JSON object matching this schema:
       throw lastGenError;
     }
 
-    // Asynchronously save to universal cache for all future learners
-    if (parsed && Array.isArray(parsed.phases) && parsed.phases.length > 0) {
+    // Asynchronously save to universal cache for standard roadmaps matching this normalized level
+    if (!hasCustomSpecialization && parsed && Array.isArray(parsed.phases) && parsed.phases.length > 0) {
       void saveCachedCurriculum(
         params.supabase,
         params.topic,
-        params.experience_level || "beginner",
-        parsed.summary || `Comprehensive curriculum for ${params.topic}`,
+        level,
+        parsed.summary || `Comprehensive ${level} curriculum for ${params.topic}`,
         parsed.phases,
       ).catch(() => {});
     }

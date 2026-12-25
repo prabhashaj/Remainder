@@ -7,6 +7,14 @@ export const RoutingDecisionSchema = z.object({
   search_required: z
     .boolean()
     .describe("Whether a web search is required to answer the query accurately"),
+  domain_scope: z
+    .enum(["educational_or_research", "greeting_or_help", "workspace_action", "off_topic"])
+    .default("educational_or_research")
+    .describe("Whether the request falls within Remispace education, research, workspace, or greetings"),
+  media_intent: z
+    .enum(["none", "images", "videos", "both"])
+    .default("none")
+    .describe("Whether diagrams/images, tutorial videos, both, or text-only best fits the prompt intent"),
   reasoning: z.string().describe("1-2 sentence justification based on the routing dimensions"),
   confidence: z.enum(["high", "medium", "low"]).describe("Confidence level in the decision"),
 });
@@ -148,9 +156,25 @@ narrate the correction process to the user.
 
 === OUTPUT ===
 
+Before producing JSON, also determine:
+
+10. DOMAIN SCOPE GUARDRAIL (\`domain_scope\`):
+   - \`"educational_or_research"\`: academic subjects, STEM, coding, languages, history, career mastery, paper search, writing/explaining concepts, conceptual curiosity.
+   - \`"greeting_or_help"\`: greetings, thanks, or asking what Remispace/Remi can do.
+   - \`"workspace_action"\`: tasks, goals, milestones, roadmaps, flashcards, quizzes, study notes, timers, documents.
+   - \`"off_topic"\`: non-educational entertainment gossip, celebrity news, gambling/betting, explicit/NSFW content, game cheats/cracks, harmful exploits, or casual chit-chat unrelated to learning/research/study productivity. (Mark \`"off_topic"\` only when genuinely outside education, research, or workspace utility.)
+
+11. MEDIA INTENT (\`media_intent\`):
+   - \`"none"\`: default for pure conceptual Q&A, code fixes, math equations, definitions, summaries, greetings, or workspace actions.
+   - \`"images"\`: when the user asks for a picture/diagram OR the concept is strongly spatial/structural/anatomical/architectural where an illustration materially clarifies understanding.
+   - \`"videos"\`: when the user asks for videos/YouTube/lectures OR seeks walkthrough tutorials / step-by-step demonstrations.
+   - \`"both"\`: when both visual diagrams and video tutorials are requested or highly complementary.
+
 For routing decisions, produce:
 {
   "search_required": true | false,
+  "domain_scope": "educational_or_research" | "greeting_or_help" | "workspace_action" | "off_topic",
+  "media_intent": "none" | "images" | "videos" | "both",
   "reasoning": "<1-2 sentence justification citing which dimension(s) applied>",
   "confidence": "high" | "medium" | "low"
 }

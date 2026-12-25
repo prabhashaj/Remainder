@@ -147,6 +147,7 @@ function getToolLabel(
     researchResources: { active: "Finding resources", done: "Found resources" },
     webSearch: { active: "Searching the web", done: "Searched the web" },
     searchPhotos: { active: "Finding images", done: "Found images" },
+    searchVideos: { active: "Finding videos", done: "Found videos" },
     writeLessonForSubtopic: { active: "Writing lesson", done: "Wrote lesson" },
     generateNotebook: { active: "Creating notebook", done: "Created notebook" },
     editNotebook: { active: "Updating notebook", done: "Updated notebook" },

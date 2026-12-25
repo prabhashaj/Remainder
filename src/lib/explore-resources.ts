@@ -62,11 +62,63 @@ export function extractHostname(urlStr: string): string {
 export function cleanResourceSnippet(raw?: string | null, maxLen = 155): string {
   if (!raw) return "";
   const cleaned = raw
+    .replace(/\p{Extended_Pictographic}/gu, "")
+    .replace(/[*_`~]/g, "")
     .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^#+\s*/g, "")
+    .replace(/\s+#+\s*/g, " ")
     .replace(/(Sign in to continue|Subscribe to our newsletter|Accept all cookies|Cookie Policy)\.?/gi, "")
     .trim();
   if (cleaned.length <= maxLen) return cleaned;
   return `${cleaned.slice(0, maxLen - 1).trimEnd()}…`;
+}
+
+const BARE_BRAND_TITLES = new Set([
+  "medium",
+  "linkedin",
+  "substack",
+  "towards data science",
+  "wikipedia",
+  "github",
+  "untitled",
+  "home",
+  "blog",
+]);
+
+/** Clean scraped titles by stripping emojis/markdown noise and expanding bare domain titles from the URL slug. */
+export function cleanResourceTitle(rawTitle: string, url: string, domain: string): string {
+  const cleaned = rawTitle
+    .replace(/\p{Extended_Pictographic}/gu, "")
+    .replace(/[*_`~]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^#+\s*/g, "")
+    .trim();
+
+  if (cleaned && !BARE_BRAND_TITLES.has(cleaned.toLowerCase())) {
+    return cleaned;
+  }
+
+  try {
+    const pathname = new URL(url).pathname.replace(/\/+$/, "");
+    const segments = pathname.split("/").filter(Boolean);
+    const lastSeg = segments.at(-1) ?? "";
+    const slugWords = lastSeg
+      .replace(/-[a-f0-9]{8,}$/i, "")
+      .replace(/\.[a-z0-9]+$/i, "")
+      .replace(/[-_]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    if (slugWords.length >= 6) {
+      return slugWords.replace(/\b\w/g, (c) => c.toUpperCase());
+    }
+  } catch {
+    // Ignore malformed URLs
+  }
+
+  return cleaned || domain;
 }
 
 export function classifyExploreKind(url: string, title: string): ExploreResourceKind {
@@ -186,7 +238,7 @@ export function curateExploreResources(
     const countForDomain = domainCounts.get(domain) ?? 0;
     if (countForDomain >= 2) continue;
 
-    const title = (r.title ?? "").replace(/\s+/g, " ").trim() || domain;
+    const title = cleanResourceTitle(r.title ?? "", rawUrl, domain);
     const snippet = cleanResourceSnippet(r.content);
 
     seenUrls.add(urlKey);
@@ -229,7 +281,7 @@ export function mapRoadmapResourceToExplore(row: {
 
   return {
     id: row.id,
-    title: row.title,
+    title: cleanResourceTitle(row.title, row.url, domain),
     url: row.url,
     domain,
     kind: normalizedKind,
