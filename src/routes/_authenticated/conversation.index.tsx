@@ -93,7 +93,7 @@ function ConversationIndex() {
         });
       }
     })();
-  }, [navigate, qc, seed]);
+  }, [navigate, qc, seed, isNew]);
 
   return (
     <div className="flex h-[calc(100vh-4rem)] items-center justify-center text-sm text-muted-foreground">

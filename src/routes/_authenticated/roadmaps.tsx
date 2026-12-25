@@ -12,9 +12,12 @@ import {
   Zap,
 } from "lucide-react";
 
+import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
+  calculateStreakFromDates,
   dayOffset,
   deleteRoadmap,
   fetchRoadmapItems,
@@ -22,6 +25,7 @@ import {
   fetchRoadmapStreakInfo,
   today,
   type Roadmap,
+  type RoadmapItem,
 } from "@/lib/db";
 
 export const Route = createFileRoute("/_authenticated/roadmaps")({
@@ -52,9 +56,15 @@ function weekdayLabel(dayStr: string): string {
 
 function RoadmapsPage() {
   const qc = useQueryClient();
-  const { data: roadmaps = [] } = useQuery({
+  const { data: roadmaps = [], isLoading: roadmapsLoading } = useQuery({
     queryKey: ["roadmaps"],
     queryFn: fetchRoadmaps,
+  });
+
+  // Single batch fetch for all roadmap items instead of N+1 per-card queries
+  const { data: allItems = [] } = useQuery({
+    queryKey: ["roadmap-items"],
+    queryFn: () => fetchRoadmapItems(),
   });
 
   const { data: streakInfo } = useQuery({
@@ -62,10 +72,21 @@ function RoadmapsPage() {
     queryFn: () => fetchRoadmapStreakInfo(),
   });
 
+  const itemsByRoadmap = useMemo(() => {
+    const map = new Map<string, RoadmapItem[]>();
+    for (const item of allItems) {
+      const list = map.get(item.roadmap_id);
+      if (list) list.push(item);
+      else map.set(item.roadmap_id, [item]);
+    }
+    return map;
+  }, [allItems]);
+
   const remove = useMutation({
     mutationFn: deleteRoadmap,
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["roadmaps"] });
+      void qc.invalidateQueries({ queryKey: ["roadmap-items"] });
       void qc.invalidateQueries({ queryKey: ["roadmap-streak-overall"] });
     },
   });
@@ -199,50 +220,77 @@ function RoadmapsPage() {
       <div className="space-y-4">
         <h2 className="font-display text-lg font-semibold">Your Active Roadmaps</h2>
 
-        {roadmaps.map((roadmap) => (
-          <RoadmapCard
-            key={roadmap.id}
-            roadmap={roadmap}
-            onDelete={() => remove.mutate(roadmap.id)}
-          />
-        ))}
-
-        {roadmaps.length === 0 && (
-          <div className="panel-soft px-6 py-12 text-center rounded-3xl">
-            <Compass className="mx-auto size-8 text-primary" />
-            <h3 className="mt-3 font-display text-lg font-bold">No roadmaps yet</h3>
-            <p className="mt-2 text-sm text-muted-foreground max-w-md mx-auto">
-              Tell Remi what you'd like to learn, your skill level, and your dream goal — Remi will build a comprehensive curriculum for you.
-            </p>
-            <Button asChild className="press mt-5 rounded-2xl">
-              <Link to="/conversation" search={{ seed: "Build a roadmap for me to learn " }}>
-                Plan a roadmap with Remi
-              </Link>
-            </Button>
+        {roadmapsLoading ? (
+          <div className="space-y-4">
+            {[0, 1].map((i) => (
+              <Skeleton key={i} className="h-44 w-full rounded-3xl" />
+            ))}
           </div>
+        ) : (
+          <>
+            {roadmaps.map((roadmap) => (
+              <RoadmapCard
+                key={roadmap.id}
+                roadmap={roadmap}
+                items={itemsByRoadmap.get(roadmap.id) ?? []}
+                onDelete={() => remove.mutate(roadmap.id)}
+              />
+            ))}
+
+            {roadmaps.length === 0 && (
+              <div className="panel-soft px-6 py-12 text-center rounded-3xl">
+                <Compass className="mx-auto size-8 text-primary" />
+                <h3 className="mt-3 font-display text-lg font-bold">No roadmaps yet</h3>
+                <p className="mt-2 text-sm text-muted-foreground max-w-md mx-auto">
+                  Tell Remi what you'd like to learn, your skill level, and your dream goal — Remi will build a comprehensive curriculum for you.
+                </p>
+                <Button asChild className="press mt-5 rounded-2xl">
+                  <Link to="/conversation" search={{ seed: "Build a roadmap for me to learn " }}>
+                    Plan a roadmap with Remi
+                  </Link>
+                </Button>
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>
   );
 }
 
-function RoadmapCard({ roadmap, onDelete }: { roadmap: Roadmap; onDelete: () => void }) {
-  const { data: items = [] } = useQuery({
-    queryKey: ["roadmap-items", roadmap.id],
-    queryFn: () => fetchRoadmapItems(roadmap.id),
-  });
+function RoadmapCard({
+  roadmap,
+  items,
+  onDelete,
+}: {
+  roadmap: Roadmap;
+  items: RoadmapItem[];
+  onDelete: () => void;
+}) {
+  const { done, pct, phases, topics, subtopics, roadmapStreak } = useMemo(() => {
+    const completed = items.filter((i) => i.done);
+    const doneCount = completed.length;
+    const pctVal = items.length ? Math.round((doneCount / items.length) * 100) : 0;
+    const phaseCount = new Set(items.map((i) => i.phase)).size;
+    const topicCount = items.filter((i) => !i.parent_id).length;
+    const subtopicCount = items.length - topicCount;
 
-  const { data: cardStreak } = useQuery({
-    queryKey: ["roadmap-streak", roadmap.id],
-    queryFn: () => fetchRoadmapStreakInfo(roadmap.id),
-  });
+    const activeDates = new Set<string>();
+    for (const item of completed) {
+      if (item.updated_at) activeDates.add(item.updated_at.slice(0, 10));
+      else if (item.created_at) activeDates.add(item.created_at.slice(0, 10));
+    }
+    const { currentStreak } = calculateStreakFromDates(activeDates);
 
-  const done = items.filter((i) => i.done).length;
-  const pct = items.length ? Math.round((done / items.length) * 100) : 0;
-  const phases = new Set(items.map((i) => i.phase)).size;
-  const topics = items.filter((i) => !i.parent_id).length;
-  const subtopics = items.length - topics;
-  const roadmapStreak = cardStreak?.currentStreak ?? 0;
+    return {
+      done: doneCount,
+      pct: pctVal,
+      phases: phaseCount,
+      topics: topicCount,
+      subtopics: subtopicCount,
+      roadmapStreak: currentStreak,
+    };
+  }, [items]);
 
   return (
     <article className="card-soft p-6 transition-all hover:border-primary/30">

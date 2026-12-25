@@ -3,11 +3,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { fetchSubscription } from "@/lib/db";
 import {
-  createRazorpayOrderFn,
   createRazorpayPaymentLinkFn,
-  verifyRazorpayPaymentFn,
   verifyPaymentLinkCallbackFn,
 } from "@/lib/billing.functions";
 import { isSubscriptionPremium } from "@/lib/limits";
@@ -40,9 +38,7 @@ export const Route = createFileRoute("/_authenticated/pricing")({
 
 function PricingPage() {
   const qc = useQueryClient();
-  const createOrder = useServerFn(createRazorpayOrderFn);
   const createPaymentLink = useServerFn(createRazorpayPaymentLinkFn);
-  const verifyPayment = useServerFn(verifyRazorpayPaymentFn);
   const verifyPaymentLink = useServerFn(verifyPaymentLinkCallbackFn);
   const [upgrading, setUpgrading] = useState(false);
 
@@ -90,17 +86,8 @@ function PricingPage() {
 
   const { data: subscription } = useQuery({
     queryKey: ["subscription"],
-    queryFn: async () => {
-      const { data } = await supabase.auth.getSession();
-      const userId = data.session?.user?.id;
-      if (!userId) return null;
-      const { data: sub } = await supabase
-        .from("subscriptions")
-        .select("*")
-        .eq("user_id", userId)
-        .maybeSingle();
-      return sub;
-    },
+    queryFn: fetchSubscription,
+    staleTime: 60_000,
   });
 
   const isPremium = isSubscriptionPremium(subscription);
@@ -163,7 +150,7 @@ function PricingPage() {
             </ul>
             <button
               disabled
-              className="mt-8 w-full rounded-md bg-secondary py-2 text-sm font-semibold text-secondary-foreground"
+              className="mt-8 w-full rounded-2xl bg-secondary py-2.5 text-sm font-semibold text-secondary-foreground"
             >
               {!isPremium ? "Current Plan" : "Free Plan"}
             </button>
@@ -198,7 +185,7 @@ function PricingPage() {
             <button
               disabled={upgrading || (isPremium && subscription?.tier === "weekly")}
               onClick={() => handleSubscribe("weekly")}
-              className="mt-8 w-full rounded-md bg-primary py-2 text-sm font-semibold text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-50"
+              className="press mt-8 w-full rounded-2xl bg-primary py-2.5 text-sm font-semibold text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-50"
             >
               {upgrading
                 ? "Opening Checkout…"
@@ -234,7 +221,7 @@ function PricingPage() {
             <button
               disabled={upgrading || (isPremium && subscription?.tier === "monthly")}
               onClick={() => handleSubscribe("monthly")}
-              className="mt-8 w-full rounded-md border border-border bg-background py-2 text-sm font-semibold hover:bg-muted transition-colors disabled:opacity-50"
+              className="press mt-8 w-full rounded-2xl border border-border bg-background py-2.5 text-sm font-semibold hover:bg-muted transition-colors disabled:opacity-50"
             >
               {upgrading
                 ? "Opening Checkout…"
@@ -246,7 +233,7 @@ function PricingPage() {
         </div>
 
         {/* Enterprise Tier section */}
-        <div className="mt-12 rounded-2xl bg-primary p-8 text-primary-foreground max-w-5xl shadow-xl">
+        <div className="mt-12 rounded-3xl bg-primary p-8 text-primary-foreground max-w-5xl shadow-xl">
           <div className="flex flex-col md:flex-row items-center justify-between gap-6">
             <div>
               <h2 className="text-2xl font-bold">Enterprise & Teams</h2>
@@ -254,9 +241,12 @@ function PricingPage() {
                 Need BYOK (Bring Your Own Key) or dedicated enterprise rate limits?
               </p>
             </div>
-            <button className="whitespace-nowrap rounded-md bg-background px-6 py-3 text-sm font-semibold text-foreground shadow-sm hover:bg-muted transition-colors">
+            <a
+              href="mailto:support@remispace.in?subject=Remispace%20Enterprise%20Inquiry"
+              className="press whitespace-nowrap rounded-2xl bg-background px-6 py-3 text-sm font-semibold text-foreground shadow-sm hover:bg-muted transition-colors"
+            >
               Contact Sales
-            </button>
+            </a>
           </div>
         </div>
       </main>

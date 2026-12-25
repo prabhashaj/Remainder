@@ -225,7 +225,7 @@ function extractBaseline(text: string): string | undefined {
  */
 function extractMeasurementConditions(text: string): string | undefined {
   const condMatch =
-    /(?:on|under|measured on|evaluated on|using|tested at|tested on|in)\s+((?:[A-Za-z0-9_.\-]+(?:\s+[A-Za-z0-9_.\-]+){0,4}))/i.exec(
+    /(?:on|under|measured on|evaluated on|using|tested at|tested on|in)\s+((?:[A-Za-z0-9_.-]+(?:\s+[A-Za-z0-9_.-]+){0,4}))/i.exec(
       text,
     );
   if (condMatch && condMatch[1]) {

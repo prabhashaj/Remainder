@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { supabase } from "@/integrations/supabase/client";
 import { isSubscriptionPremium } from "@/lib/limits";
 import {
   BookOpen,
@@ -31,7 +30,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useServerFn } from "@tanstack/react-start";
-import { fetchRoadmapItems, fetchRoadmaps, fetchTasks, today, updateTask } from "@/lib/db";
+import { fetchRoadmapItems, fetchRoadmaps, fetchSubscription, fetchTasks, today, updateTask } from "@/lib/db";
 import {
   createStudyResource,
   deleteStudyResource,
@@ -80,17 +79,8 @@ function StudyPlacePage() {
 
   const { data: subscription } = useQuery({
     queryKey: ["subscription"],
-    queryFn: async () => {
-      const { data } = await supabase.auth.getSession();
-      const userId = data.session?.user?.id;
-      if (!userId) return null;
-      const { data: sub } = await supabase
-        .from("subscriptions")
-        .select("*")
-        .eq("user_id", userId)
-        .maybeSingle();
-      return sub;
-    },
+    queryFn: fetchSubscription,
+    staleTime: 60_000,
   });
 
   const isPremium = isSubscriptionPremium(subscription);

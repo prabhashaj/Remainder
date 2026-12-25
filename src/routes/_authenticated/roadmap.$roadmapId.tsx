@@ -87,8 +87,21 @@ function RoadmapDetail() {
       }
       return updated;
     },
-    onSuccess: () => {
+    onMutate: async ({ id, done }) => {
+      await qc.cancelQueries({ queryKey: ["roadmap-items", roadmapId] });
+      const previous = qc.getQueryData<RoadmapItem[]>(["roadmap-items", roadmapId]);
+      qc.setQueryData<RoadmapItem[]>(["roadmap-items", roadmapId], (old = []) =>
+        old.map((item) => (item.id === id ? { ...item, done } : item)),
+      );
+      return { previous };
+    },
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.previous) qc.setQueryData(["roadmap-items", roadmapId], ctx.previous);
+      toast.error("Couldn't update progress.");
+    },
+    onSettled: () => {
       void qc.invalidateQueries({ queryKey: ["roadmap-items", roadmapId] });
+      void qc.invalidateQueries({ queryKey: ["roadmap-items"] });
       void qc.invalidateQueries({ queryKey: ["roadmap-streak", roadmapId] });
       void qc.invalidateQueries({ queryKey: ["roadmap-streak-overall"] });
     },

@@ -6,7 +6,6 @@ import {
   Compass,
   FileText,
   Folder,
-  FolderOpen,
   LayoutDashboard,
   Library,
   ListChecks,
@@ -83,6 +82,7 @@ import {
   fetchPages,
   fetchProfile,
   fetchRoadmaps,
+  fetchSubscription,
   fetchTasks,
   fetchThreads,
   type Page,
@@ -137,7 +137,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {/* Top Left: Sidebar Toggle */}
                 <SidebarTrigger className="size-9 sm:size-10 rounded-xl [&>svg]:size-5" />
 
-                {/* Desktop-only Search button */}
+                {/* Search button (compact on mobile, labeled on desktop) */}
+                <Button
+                  variant="secondary"
+                  size="icon"
+                  onClick={() => setPaletteOpen(true)}
+                  aria-label="Search workspace"
+                  className="size-9 rounded-xl text-muted-foreground sm:hidden"
+                >
+                  <Search className="size-4.5" />
+                </Button>
                 <Button
                   variant="secondary"
                   onClick={() => setPaletteOpen(true)}
@@ -161,8 +170,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </Link>
                 </Button>
 
-                {/* Desktop-only Focus Timer */}
-                <div className="hidden sm:block">
+                {/* Focus Timer (available on both mobile and desktop) */}
+                <div>
                   <FocusTimerButton />
                 </div>
 
@@ -189,7 +198,17 @@ function WorkspaceSidebar() {
   const { isMobile, setOpenMobile } = useSidebar();
   const { data: pages = [] } = useQuery({ queryKey: ["pages"], queryFn: fetchPages });
 
-  const roots = useMemo(() => pages.filter((p) => !p.parent_id), [pages]);
+  const childrenByParent = useMemo(() => {
+    const map = new Map<string | null, Page[]>();
+    for (const p of pages) {
+      const key = p.parent_id ?? null;
+      const list = map.get(key);
+      if (list) list.push(p);
+      else map.set(key, [p]);
+    }
+    return map;
+  }, [pages]);
+  const roots = childrenByParent.get(null) ?? [];
   const favorites = useMemo(() => pages.filter((p) => p.is_favorite), [pages]);
 
   const handleMobileNav = (e: React.MouseEvent) => {
@@ -209,29 +228,24 @@ function WorkspaceSidebar() {
 
   const { data: subscription } = useQuery({
     queryKey: ["subscription"],
-    queryFn: async () => {
-      const { data } = await supabase.auth.getSession();
-      const userId = data.session?.user?.id;
-      if (!userId) return null;
-      const { data: sub } = await supabase
-        .from("subscriptions")
-        .select("*")
-        .eq("user_id", userId)
-        .maybeSingle();
-      return sub;
-    },
+    queryFn: fetchSubscription,
+    staleTime: 60_000,
   });
   const isPremium = isSubscriptionPremium(subscription);
 
   return (
     <Sidebar collapsible="icon" className="border-border/70">
       <SidebarHeader onClick={handleMobileNav}>
-        <Link to="/dashboard" className="flex items-center gap-2 px-1 py-1.5 hover:opacity-90 transition-opacity">
-          <div className="hidden group-data-[collapsible=icon]:block">
-            <img src={remiLogo} alt="Remi" width={32} height={32} className="size-8 shrink-0 object-contain" />
-          </div>
-          <div className="flex items-center gap-2 group-data-[collapsible=icon]:hidden">
-            <RemispaceBrand size="md" />
+        <div className="flex items-center gap-2 px-1 py-1.5">
+          <Link to="/dashboard" className="flex items-center gap-2 hover:opacity-90 transition-opacity">
+            <div className="hidden group-data-[collapsible=icon]:block">
+              <img src={remiLogo} alt="Remi" width={32} height={32} className="size-8 shrink-0 object-contain" />
+            </div>
+            <div className="flex items-center gap-2 group-data-[collapsible=icon]:hidden">
+              <RemispaceBrand size="md" />
+            </div>
+          </Link>
+          <div className="group-data-[collapsible=icon]:hidden">
             {isPremium ? (
               <span className="rounded bg-primary px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary-foreground shadow-sm">
                 Pro
@@ -245,7 +259,7 @@ function WorkspaceSidebar() {
               </Link>
             )}
           </div>
-        </Link>
+        </div>
       </SidebarHeader>
 
       <SidebarContent onClick={handleMobileNav}>
@@ -305,7 +319,13 @@ function WorkspaceSidebar() {
           <SidebarGroupContent>
             <SidebarMenu>
               {roots.map((page) => (
-                <PageTreeItem key={page.id} page={page} pages={pages} depth={0} />
+                <PageTreeItem
+                  key={page.id}
+                  page={page}
+                  childrenByParent={childrenByParent}
+                  pathname={pathname}
+                  depth={0}
+                />
               ))}
               {roots.length === 0 && (
                 <p className="px-2 py-1.5 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
@@ -337,10 +357,19 @@ function WorkspaceSidebar() {
   );
 }
 
-function PageTreeItem({ page, pages, depth }: { page: Page; pages: Page[]; depth: number }) {
-  const children = pages.filter((p) => p.parent_id === page.id);
+function PageTreeItem({
+  page,
+  childrenByParent,
+  pathname,
+  depth,
+}: {
+  page: Page;
+  childrenByParent: Map<string | null, Page[]>;
+  pathname: string;
+  depth: number;
+}) {
+  const children = childrenByParent.get(page.id) ?? [];
   const [open, setOpen] = useState(false);
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
   const active = pathname === `/page/${page.id}`;
 
   return (
@@ -383,7 +412,13 @@ function PageTreeItem({ page, pages, depth }: { page: Page; pages: Page[]; depth
       </SidebarMenuItem>
       {open &&
         children.map((child) => (
-          <PageTreeItem key={child.id} page={child} pages={pages} depth={depth + 1} />
+          <PageTreeItem
+            key={child.id}
+            page={child}
+            childrenByParent={childrenByParent}
+            pathname={pathname}
+            depth={depth + 1}
+          />
         ))}
     </>
   );
@@ -791,7 +826,7 @@ function ConversationsGroup() {
                       <span className="truncate">{thread.title}</span>
                     </Link>
                   </SidebarMenuButton>
-                  <div className="flex items-center opacity-0 transition-opacity group-hover/item:opacity-100 group-data-[collapsible=icon]:hidden">
+                  <div className="flex items-center opacity-70 sm:opacity-0 transition-opacity group-hover/item:opacity-100 focus-within:opacity-100 group-data-[collapsible=icon]:hidden">
                     <Button
                       variant="ghost"
                       size="icon-sm"

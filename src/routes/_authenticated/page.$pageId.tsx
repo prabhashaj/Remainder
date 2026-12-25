@@ -13,7 +13,6 @@ import {
   Star,
   Text,
   Trash2,
-  Type,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Streamdown } from "streamdown";
@@ -25,6 +24,7 @@ import "katex/dist/katex.min.css";
 
 import { ExpandableImage } from "@/components/ui/expandable-image";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const mathPlugin = createMathPlugin({ singleDollarTextMath: true });
 const streamdownPlugins = { cjk, code, math: mathPlugin, mermaid } as never;
@@ -168,8 +168,11 @@ function PageView() {
   const qc = useQueryClient();
   const navigate = useNavigate();
 
-  const { data: page } = useQuery({ queryKey: ["page", pageId], queryFn: () => fetchPage(pageId) });
-  const { data: blocks = [] } = useQuery({
+  const { data: page, isLoading: pageLoading } = useQuery({
+    queryKey: ["page", pageId],
+    queryFn: () => fetchPage(pageId),
+  });
+  const { data: blocks = [], isLoading: blocksLoading } = useQuery({
     queryKey: ["blocks", pageId],
     queryFn: () => fetchBlocks(pageId),
   });
@@ -183,15 +186,21 @@ function PageView() {
   const [showScrollTop, setShowScrollTop] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
-  // Keyboard shortcut listener (Esc to exit fullscreen)
+  // Keyboard shortcut listener (Esc to exit fullscreen) + body scroll lock
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape" && isFullscreen) {
         setIsFullscreen(false);
       }
     }
+    if (isFullscreen) {
+      document.body.style.overflow = "hidden";
+    }
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = "";
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [isFullscreen]);
 
   const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
@@ -268,7 +277,13 @@ function PageView() {
         ? "max-w-5xl"
         : "max-w-6xl";
 
-  const blockContentRenderer = (
+  const blockContentRenderer = blocksLoading || pageLoading ? (
+    <div className="mt-8 space-y-3">
+      <Skeleton className="h-8 w-2/3 rounded-2xl" />
+      <Skeleton className="h-20 w-full rounded-2xl" />
+      <Skeleton className="h-12 w-5/6 rounded-2xl" />
+    </div>
+  ) : (
     <>
       {/* Notebook Blocks */}
       <div className="mt-8 space-y-2">
@@ -631,6 +646,15 @@ function BlockRow({
     mutationFn: (patch: Parameters<typeof updateBlock>[1]) => updateBlock(block.id, patch),
     onSuccess: onChanged,
   });
+
+  // Debounced auto-save while editing so changes are never lost on navigation
+  useEffect(() => {
+    if (!isEditing || value === block.content) return;
+    const timer = window.setTimeout(() => {
+      save.mutate({ content: value });
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [value, isEditing, block.content, save]);
   const remove = useMutation({ mutationFn: () => deleteBlock(block.id), onSuccess: onChanged });
 
   if (block.type === "divider") {

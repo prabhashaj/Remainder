@@ -6,25 +6,18 @@ import { DefaultChatTransport, type FileUIPart, type UIMessage } from "ai";
 import {
   AlertCircle,
   BookOpen,
-  Bot,
-  Brain,
-  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Compass,
-  Database,
   Download,
   FileText,
-  Loader2,
   Mic,
   MicOff,
   Microscope,
   Network,
   Paperclip,
   RotateCcw,
-  ShieldCheck,
   Sparkles,
-  Wrench,
   X,
   Zap,
 } from "lucide-react";
@@ -64,7 +57,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
-import { renameThread } from "@/lib/db";
+import { fetchSubscription, renameThread } from "@/lib/db";
 import { getPlanUsage } from "@/lib/billing.functions";
 import { isSubscriptionPremium } from "@/lib/limits";
 import { cn } from "@/lib/utils";
@@ -693,7 +686,7 @@ function NotebookChatCard({ part }: { part: any }) {
       </div>
       <button
         type="button"
-        onClick={() => navigate({ to: `/notebook/${output.pageId}` })}
+        onClick={() => navigate({ to: "/page/$pageId", params: { pageId: output.pageId! } })}
         className="inline-flex items-center gap-1 rounded-lg bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary hover:bg-primary/20 cursor-pointer transition-colors"
       >
         <span>Open Notebook</span>
@@ -989,7 +982,6 @@ export function RemiChat({
 
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
   const [limitType, setLimitType] = useState<"chat" | "features">("features");
-  const [lastCheckedMessageId, setLastCheckedMessageId] = useState<string | null>(null);
   const [deepResearchActive, setDeepResearchActive] = useState(false);
 
   const runGetMetadata = useServerFn(getYouTubeMetadataFn);
@@ -1025,17 +1017,8 @@ export function RemiChat({
 
   const { data: subscription } = useQuery({
     queryKey: ["subscription"],
-    queryFn: async () => {
-      const { data } = await supabase.auth.getSession();
-      const userId = data.session?.user?.id;
-      if (!userId) return null;
-      const { data: sub } = await supabase
-        .from("subscriptions")
-        .select("*")
-        .eq("user_id", userId)
-        .maybeSingle();
-      return sub;
-    },
+    queryFn: fetchSubscription,
+    staleTime: 60_000,
   });
 
   const isPremium = isSubscriptionPremium(subscription);
@@ -1109,15 +1092,22 @@ export function RemiChat({
   useEffect(() => {
     for (const message of messages) {
       if (message.role === "assistant" && !seenLimitMessages.current.has(message.id)) {
-        // Robustly check for the limitReached signal inside the structured tool invocations/parts
-        // to avoid any Vercel AI SDK version inconsistencies with nested object structures.
-        const msgAny = message as unknown as { toolInvocations?: unknown; parts?: unknown };
-        const hitLimit =
-          (msgAny.toolInvocations &&
-            JSON.stringify(msgAny.toolInvocations).includes('"limitReached":true')) ||
-          (msgAny.parts && JSON.stringify(msgAny.parts).includes('"limitReached":true'));
+        // Inspect tool outputs directly without allocating JSON strings on every streamed token.
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const msgAny = message as unknown as { toolInvocations?: any[]; parts?: any[] };
+        const hasLimitInParts =
+          Array.isArray(msgAny.parts) &&
+          msgAny.parts.some(
+            (p) =>
+              p?.output?.limitReached === true ||
+              p?.result?.limitReached === true ||
+              p?.toolInvocation?.result?.limitReached === true,
+          );
+        const hasLimitInInvocations =
+          Array.isArray(msgAny.toolInvocations) &&
+          msgAny.toolInvocations.some((ti) => ti?.result?.limitReached === true);
 
-        if (hitLimit) {
+        if (hasLimitInParts || hasLimitInInvocations) {
           seenLimitMessages.current.add(message.id);
           stop(); // Force stop streaming so the send button reverts to normal
           setLimitType("features");
@@ -1372,8 +1362,10 @@ export function RemiChat({
   }
 
   useEffect(() => {
-    textareaRef.current?.focus();
-  }, [threadId, status]);
+    if (typeof window !== "undefined" && window.innerWidth >= 768) {
+      textareaRef.current?.focus();
+    }
+  }, [threadId]);
 
   useEffect(() => {
     if (!seed || seedSent.current || initialMessages.length > 0) return;

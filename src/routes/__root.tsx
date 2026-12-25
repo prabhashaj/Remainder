@@ -115,20 +115,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Merienda:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Noto+Serif:ital,wght@0,400;0,600;0,700;1,400&family=Roboto:ital,wght@0,300;0,400;0,500;0,700;1,400&family=Open+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&display=swap",
-      },
-      {
-        rel: "stylesheet",
-        href: "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css",
-        crossOrigin: "anonymous",
+        href: "https://fonts.googleapis.com/css2?family=Merienda:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&family=Roboto:ital,wght@0,300;0,400;0,500;0,700;1,400&display=swap",
       },
       { rel: "icon", type: "image/png", href: "/favicon.png" },
-    ],
-    scripts: [
-      {
-        src: "https://checkout.razorpay.com/v1/checkout.js",
-        async: true,
-      },
     ],
   }),
   shellComponent: RootShell,
@@ -142,7 +131,6 @@ function RootShell({ children }: { children: ReactNode }) {
     <html lang="en" className="theme-blush">
       <head>
         <HeadContent />
-        <script src="https://checkout.razorpay.com/v1/checkout.js" async crossOrigin="anonymous" />
       </head>
       <body>
         {children}
@@ -160,7 +148,11 @@ function RootComponent() {
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
       router.invalidate();
-      if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
+      if (event === "SIGNED_OUT") {
+        queryClient.clear();
+      } else {
+        queryClient.invalidateQueries();
+      }
     });
 
     // Report TanStack Query errors to server logs

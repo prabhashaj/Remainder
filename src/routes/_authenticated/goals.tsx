@@ -2,11 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Plus, Target, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import {
   createGoal,
@@ -16,6 +18,7 @@ import {
   fetchMilestones,
   updateGoal,
   updateMilestone,
+  type Goal,
   type Milestone,
 } from "@/lib/db";
 
@@ -49,7 +52,10 @@ function GoalsPage() {
   const [description, setDescription] = useState("");
   const [targetDate, setTargetDate] = useState("");
 
-  const { data: goals = [] } = useQuery({ queryKey: ["goals"], queryFn: fetchGoals });
+  const { data: goals = [], isLoading: goalsLoading } = useQuery({
+    queryKey: ["goals"],
+    queryFn: fetchGoals,
+  });
   const { data: milestones = [] } = useQuery({
     queryKey: ["milestones"],
     queryFn: fetchMilestones,
@@ -140,19 +146,29 @@ function GoalsPage() {
       </form>
 
       <div className="mt-7 space-y-4">
-        {goals.map((goal) => (
-          <GoalCard
-            key={goal.id}
-            goal={goal}
-            milestones={milestones.filter((m) => m.goal_id === goal.id)}
-            onDelete={() => remove.mutate(goal.id)}
-            onRefresh={refresh}
-          />
-        ))}
-        {goals.length === 0 && (
-          <p className="rounded-3xl bg-muted/50 px-5 py-10 text-center text-sm text-muted-foreground">
-            No goals yet. One is plenty to start.
-          </p>
+        {goalsLoading ? (
+          <>
+            {[0, 1].map((i) => (
+              <Skeleton key={i} className="h-44 w-full rounded-3xl" />
+            ))}
+          </>
+        ) : (
+          <>
+            {goals.map((goal) => (
+              <GoalCard
+                key={goal.id}
+                goal={goal}
+                milestones={milestones.filter((m) => m.goal_id === goal.id)}
+                onDelete={() => remove.mutate(goal.id)}
+                onRefresh={refresh}
+              />
+            ))}
+            {goals.length === 0 && (
+              <p className="rounded-3xl bg-muted/50 px-5 py-10 text-center text-sm text-muted-foreground">
+                No goals yet. One is plenty to start.
+              </p>
+            )}
+          </>
         )}
       </div>
     </div>
@@ -176,6 +192,7 @@ function GoalCard({
   onDelete: () => void;
   onRefresh: () => void;
 }) {
+  const qc = useQueryClient();
   const [step, setStep] = useState("");
 
   const addStep = useMutation({
@@ -195,7 +212,34 @@ function GoalCard({
       const progress = total ? Math.round((completed / total) * 100) : 0;
       await updateGoal(goal.id, { progress, status: progress === 100 ? "done" : "active" });
     },
-    onSuccess: onRefresh,
+    onMutate: async ({ id, done }) => {
+      await qc.cancelQueries({ queryKey: ["milestones"] });
+      await qc.cancelQueries({ queryKey: ["goals"] });
+      const prevMilestones = qc.getQueryData<Milestone[]>(["milestones"]);
+      const prevGoals = qc.getQueryData<Goal[]>(["goals"]);
+
+      const total = milestones.length;
+      const completed = milestones.filter((m) => (m.id === id ? done : m.done)).length;
+      const progress = total ? Math.round((completed / total) * 100) : 0;
+
+      qc.setQueryData<Milestone[]>(["milestones"], (old = []) =>
+        old.map((m) => (m.id === id ? { ...m, done } : m)),
+      );
+      qc.setQueryData<Goal[]>(["goals"], (old = []) =>
+        old.map((g) =>
+          g.id === goal.id
+            ? { ...g, progress, status: progress === 100 ? "done" : "active" }
+            : g,
+        ),
+      );
+      return { prevMilestones, prevGoals };
+    },
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.prevMilestones) qc.setQueryData(["milestones"], ctx.prevMilestones);
+      if (ctx?.prevGoals) qc.setQueryData(["goals"], ctx.prevGoals);
+      toast.error("Couldn't update milestone.");
+    },
+    onSettled: onRefresh,
   });
 
   return (

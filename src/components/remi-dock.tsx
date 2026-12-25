@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
 import type { UIMessage } from "ai";
 import { MessageCircle, Maximize2, Plus, Sparkle, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { RemiChat } from "@/components/remi-chat";
 import { Button } from "@/components/ui/button";
@@ -16,11 +16,12 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 
 /** Shared thread bootstrap so the dock, dashboard panel, and full conversations share active chat. */
-function useDockThread() {
+function useDockThread(enabled = true) {
   const qc = useQueryClient();
   const [threadId, setThreadId] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!enabled) return;
     let unmounted = false;
 
     async function initThread() {
@@ -86,7 +87,7 @@ function useDockThread() {
       unmounted = true;
       window.removeEventListener(ACTIVE_THREAD_CHANGE_EVENT, handleActiveChange);
     };
-  }, [qc]);
+  }, [qc, enabled]);
 
   async function startFresh() {
     try {
@@ -155,11 +156,14 @@ function RemiHeader({
  */
 export function RemiDock() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const { topic } = useTopicContext();
-  const { threadId, startFresh } = useDockThread();
-  const [open, setOpen] = useState(false);
-
   if (pathname.startsWith("/conversation") || pathname.startsWith("/dashboard")) return null;
+  return <RemiDockInner />;
+}
+
+function RemiDockInner() {
+  const { topic } = useTopicContext();
+  const [open, setOpen] = useState(false);
+  const { threadId, startFresh } = useDockThread(open);
 
   if (!open) {
     return (
@@ -229,6 +233,8 @@ function DockChat({
   const { data: messages = [], isLoading } = useQuery({
     queryKey: ["thread-messages", threadId],
     queryFn: () => fetchNormalizedThreadMessages(threadId),
+    enabled: Boolean(threadId),
+    staleTime: 10_000,
   });
 
   if (isLoading) {

@@ -38,19 +38,11 @@ import {
 } from "lucide-react";
 
 import { RemispaceBrand } from "@/components/brand";
-import remispaceDashboardImg from "@/assets/Remispace_dashboard.png";
-import studyspaceImg from "@/assets/Studyspace.png";
 import topicLessonScrollImg from "@/assets/topic-lesson-scroll.png";
 import roadmapScrollImg from "@/assets/roadmap-scroll.png";
-import roadmapsImg from "@/assets/roadmaps.png";
-import tasksImg from "@/assets/tasks.png";
-import remichatImg from "@/assets/remichat.png";
-import notebookImg from "@/assets/Notebbok.png";
 import notebookScrollImg from "@/assets/notebook-scroll.png";
 import videoIntelScrollImg from "@/assets/video-intel-scroll.png";
 import docIntelScrollImg from "@/assets/doc-intel-scroll.png";
-import incontextImg from "@/assets/Incontextlearning.png";
-import heroStudyImg from "@/assets/hero-study.png";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/")({
@@ -320,7 +312,7 @@ function LandingPage() {
                 muted
                 loop
                 playsInline
-                preload="auto"
+                preload="metadata"
                 className="w-full h-full object-cover block"
               />
             </div>

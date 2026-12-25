@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Check, ChevronRight, Sparkle } from "lucide-react";
 import { useState } from "react";
@@ -26,7 +26,8 @@ const STEPS = ["You", "Vibe", "Start"] as const;
 
 function Onboarding() {
   const navigate = useNavigate();
-  const { theme, setTheme, previewTheme } = useTheme();
+  const qc = useQueryClient();
+  const { theme, setTheme } = useTheme();
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
   const [topic, setTopic] = useState("");
@@ -38,7 +39,8 @@ function Onboarding() {
         theme: theme as string,
         onboarded: true,
       }),
-    onSuccess: () => {
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["profile"] });
       toast.success("You're all set. Welcome aboard.");
       if (topic.trim()) {
         navigate({

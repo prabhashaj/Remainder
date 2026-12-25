@@ -72,7 +72,7 @@ export function extractDateFromUrl(urlStr: string): string | null {
     return `${p2[1]}-${p2[2].padStart(2, "0")}-01`;
   }
   // Pattern: /YYYY-MM-DD
-  const p3 = /[\/-](\d{4})-(\d{2})-(\d{2})/.exec(urlStr);
+  const p3 = /[/-](\d{4})-(\d{2})-(\d{2})/.exec(urlStr);
   if (p3 && p3[1] && p3[2] && p3[3]) {
     return `${p3[1]}-${p3[2]}-${p3[3]}`;
   }
@@ -113,7 +113,7 @@ export function evaluateSource(params: {
   let sourceType: SourceType = "other";
   let sourceTier: SourceTier = 3;
   let primarySource = false;
-  let publisher = domain;
+  const publisher = domain;
 
   // 1. Academic repositories & Peer-reviewed publishing
   const isAcademic =
