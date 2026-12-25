@@ -4,7 +4,6 @@ import { useServerFn } from "@tanstack/react-start";
 import {
   ArrowRight,
   Compass,
-  Layers,
   ListChecks,
   Plus,
   Sparkles,
@@ -174,62 +173,19 @@ function Dashboard() {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const firstName = profile?.display_name?.trim().split(/\s+/)[0];
-  const lessonsRemaining = roadmapItems.filter((i) => !i.done && Boolean(i.parent_id)).length;
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-5 sm:px-8 sm:py-8 space-y-5 sm:space-y-6 pb-8 sm:pb-12">
-      {/* Workspace Greeting & Quick Bento Stats */}
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-primary">
-            <Sparkles className="size-3.5" />
-            <span>Your Calm Workspace</span>
-          </p>
-          <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight">
-            {greeting}
-            {firstName ? `, ${firstName}` : ""}
-          </h1>
-        </div>
-
-        <div className="grid grid-cols-3 gap-2 sm:flex sm:items-center sm:gap-2.5">
-          <Link
-            to="/tasks"
-            className="press rounded-2xl border border-border/70 bg-card/80 px-3 py-2 text-center sm:text-left transition-colors hover:border-primary/40"
-          >
-            <span className="block text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-              Open tasks
-            </span>
-            <span className="font-display text-base sm:text-lg font-bold tabular-nums">
-              {openTasks.length}
-            </span>
-          </Link>
-          <Link
-            to="/roadmaps"
-            className="press rounded-2xl border border-border/70 bg-card/80 px-3 py-2 text-center sm:text-left transition-colors hover:border-primary/40"
-          >
-            <span className="block text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-              Lessons left
-            </span>
-            <span className="font-display text-base sm:text-lg font-bold tabular-nums">
-              {lessonsRemaining}
-            </span>
-          </Link>
-          <button
-            type="button"
-            onClick={() => (dueCardCount > 0 ? setReviewOpen(true) : undefined)}
-            className={`press rounded-2xl border border-border/70 bg-card/80 px-3 py-2 text-center sm:text-left transition-colors ${
-              dueCardCount > 0 ? "border-primary/35 bg-primary/8 hover:border-primary/60 cursor-pointer" : "cursor-default"
-            }`}
-          >
-            <span className="block text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-              Due cards
-            </span>
-            <span className="inline-flex items-center gap-1 font-display text-base sm:text-lg font-bold tabular-nums text-primary">
-              <Layers className="size-3.5" />
-              {dueCardCount}
-            </span>
-          </button>
-        </div>
+      {/* Workspace Greeting */}
+      <header>
+        <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-primary">
+          <Sparkles className="size-3.5" />
+          <span>Your Calm Workspace</span>
+        </p>
+        <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight">
+          {greeting}
+          {firstName ? `, ${firstName}` : ""}
+        </h1>
       </header>
 
       {/* Pinned Next Best Action Card */}
