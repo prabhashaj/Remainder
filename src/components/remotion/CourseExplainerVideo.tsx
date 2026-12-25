@@ -9,10 +9,10 @@ import {
   useVideoConfig,
 } from "remotion";
 
-import type { StudioScene, StudioVideoProps, WordCaption } from "@/lib/course-reel-schema";
+import type { StudioScene, StudioVideoProps } from "../../lib/course-reel-schema";
 import { KineticCaptions } from "./KineticCaptions";
+import { MotionVisualStage } from "./MotionStages";
 import { TheoryHudOverlay } from "./TheoryHud";
-import { ThreeSceneCanvas } from "./ThreeWorld";
 
 function resolveAudioSrc(src: string): string {
   if (src.startsWith("http://") || src.startsWith("https://") || src.startsWith("data:")) {
@@ -24,25 +24,53 @@ function resolveAudioSrc(src: string): string {
 const SceneFrame: React.FC<{
   scene: StudioScene;
   durationFrames: number;
-  captions: WordCaption[];
   whooshSrc?: string | undefined;
   playWhoosh: boolean;
-}> = ({ scene, durationFrames, captions, whooshSrc, playWhoosh }) => {
+}> = ({ scene, durationFrames, whooshSrc, playWhoosh }) => {
   const localFrame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const globalTimeMs = scene.startMs + (localFrame / fps) * 1000;
-  const fadeIn = interpolate(localFrame, [0, 8], [0, 1], { extrapolateRight: "clamp" });
+
+  // Dynamic cinema cut transitions: slide, wipe clip-path, or gentle zoom-in
+  const tProgress = interpolate(localFrame, [0, 12], [0, 1], { extrapolateRight: "clamp" });
+  const enterOpacity = interpolate(localFrame, [0, 8], [0, 1], { extrapolateRight: "clamp" });
+  const exitOpacity = interpolate(
+    localFrame,
+    [Math.max(0, durationFrames - 7), Math.max(1, durationFrames)],
+    [1, 0.25],
+    { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
+  );
+  const opacity = enterOpacity * exitOpacity;
+
+  let transitionStyleObj: React.CSSProperties = { opacity };
+  if (scene.transitionStyle === "wipe") {
+    const pct = Math.round(tProgress * 100);
+    transitionStyleObj = {
+      clipPath: `inset(0 ${100 - pct}% 0 0)`,
+    };
+  } else if (scene.transitionStyle === "zoom") {
+    const s = interpolate(tProgress, [0, 1], [1.08, 1]);
+    transitionStyleObj = {
+      opacity,
+      transform: `scale(${s})`,
+    };
+  } else {
+    const tx = interpolate(tProgress, [0, 1], [44, 0]);
+    transitionStyleObj = {
+      opacity,
+      transform: `translateX(${tx}px)`,
+    };
+  }
 
   return (
-    <AbsoluteFill style={{ opacity: fadeIn, backgroundColor: "#09090b" }}>
+    <AbsoluteFill style={{ backgroundColor: "#08090e", ...transitionStyleObj }}>
       {playWhoosh && whooshSrc && <Audio src={resolveAudioSrc(whooshSrc)} volume={0.32} />}
 
-      <ThreeSceneCanvas
+      <MotionVisualStage
         scene={scene}
         localFrame={localFrame}
         durationFrames={durationFrames}
         globalTimeMs={globalTimeMs}
-        captions={captions}
       />
 
       <TheoryHudOverlay
@@ -64,9 +92,10 @@ export const CourseExplainerVideo: React.FC<StudioVideoProps> = ({
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
   const overallProgress = Math.min(1, Math.max(0, frame / Math.max(1, durationInFrames)));
+  const totalMs = Math.max(1, (durationInFrames / fps) * 1000);
 
   return (
-    <AbsoluteFill style={{ backgroundColor: "#09090b" }}>
+    <AbsoluteFill style={{ backgroundColor: "#08090e" }}>
       {audioSrc && <Audio src={resolveAudioSrc(audioSrc)} volume={1.0} />}
 
       {scenes.map((scene, idx) => {
@@ -82,7 +111,6 @@ export const CourseExplainerVideo: React.FC<StudioVideoProps> = ({
             <SceneFrame
               scene={scene}
               durationFrames={durFrames}
-              captions={captions}
               whooshSrc={whooshSrc}
               playWhoosh={idx > 0}
             />
@@ -110,6 +138,19 @@ export const CourseExplainerVideo: React.FC<StudioVideoProps> = ({
             backgroundColor: "#fbbf24",
           }}
         />
+        {scenes.slice(1).map((s) => (
+          <div
+            key={`tick-${s.id}`}
+            style={{
+              position: "absolute",
+              top: 0,
+              bottom: 0,
+              left: `${Math.min(99, (s.startMs / totalMs) * 100)}%`,
+              width: 2,
+              backgroundColor: "rgba(8,9,14,0.85)",
+            }}
+          />
+        ))}
       </div>
     </AbsoluteFill>
   );

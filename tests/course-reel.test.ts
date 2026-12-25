@@ -5,6 +5,7 @@ import {
   extractReelJson,
   normalizeStudioVideoProps,
 } from "../src/lib/course-reel-schema";
+import { classifyExploreKind, curateExploreResources } from "../src/lib/explore-resources";
 import {
   findChunkTokenSpan,
   resolveWordDomIndex,
@@ -12,25 +13,27 @@ import {
 } from "../src/lib/speech-highlight";
 import { chunkText } from "../src/lib/speech-service";
 
-describe("course-reel-schema (3D Remotion)", () => {
+describe("course-reel-schema (Topic-Adaptive Motion Studio)", () => {
   test("extractReelJson parses fenced JSON cleanly", () => {
-    const raw = `Here is your script:\n\`\`\`json\n{"title":"K-Means Clustering","subtitle":"Find natural groups","scenes":[{"id":"s1","kind":"scenario_stage","headline":"Customer Segments","narration":"Imagine grouping shoppers without labels."},{"id":"s2","kind":"cutaway_mechanism","headline":"Centroid Pull","narration":"Each point moves toward its nearest center."},{"id":"s3","kind":"synthesis_finale","headline":"Iterate Until Stable","narration":"Repeat until cluster centers stop moving."}]}\n\`\`\``;
+    const raw = `\`\`\`json\n{"title":"K-Means Clustering","subtitle":"Find natural groups","scenes":[{"id":"s1","kind":"particle_clustering","headline":"Grouping Shoppers","clusterNames":["VIP","Regular","New"],"narration":"Imagine grouping shoppers without labels."},{"id":"s2","kind":"cycle_feedback","headline":"Assign & Update","narration":"Each point moves toward its nearest center."},{"id":"s3","kind":"curve_landscape","headline":"Lower Variance","curveShape":"valley","narration":"Repeat until cluster centers stabilize."}]}\n\`\`\``;
     const parsed = extractReelJson(raw) as { title?: string };
     expect(parsed.title).toBe("K-Means Clustering");
   });
 
-  test("normalizeStudioVideoProps builds timelines, word captions, and aligns actionBeats", () => {
+  test("normalizeStudioVideoProps builds timelines, captions, and aligns actionBeats", () => {
     const normalized = normalizeStudioVideoProps({
       title: "Gradient Descent Intuition",
       subtitle: "Follow the steepest downhill slope",
       scenes: [
         {
           id: "s1",
-          kind: "scenario_stage",
+          kind: "curve_landscape",
           headline: "The Foggy Valley",
-          environment: "nature_lab",
-          propKind: "atom",
-          narration: "Imagine standing blindfolded on a foggy hill trying to reach the lowest valley.",
+          curveShape: "valley",
+          axisX: "Weights",
+          axisY: "Loss",
+          narration:
+            "Imagine standing blindfolded on a foggy hill trying to reach the lowest valley.",
           actionBeats: [
             { cuePhrase: "foggy hill", action: "focus", label: "Local Slope" },
             { cuePhrase: "lowest valley", action: "pulse", label: "Global Minimum" },
@@ -38,17 +41,22 @@ describe("course-reel-schema (3D Remotion)", () => {
         },
         {
           id: "s2",
-          kind: "cutaway_mechanism",
-          headline: "Step Updates",
-          narration: "Each step scales the negative gradient direction smoothly.",
+          kind: "split_contrast",
+          headline: "Tiny vs Balanced Steps",
+          leftLabel: "Tiny Step",
+          rightLabel: "Balanced Step",
+          narration: "Compare steady descent against slow crawling updates.",
         },
         {
           id: "s3",
-          kind: "scale_comparison",
-          headline: "Small vs Large Steps",
-          leftLabel: "Tiny Learning Rate",
-          rightLabel: "Balanced Step",
-          narration: "Compare steady descent against oversized chaotic jumps.",
+          kind: "cycle_feedback",
+          headline: "Repeat Until Stable",
+          diagramNodes: [
+            { id: "c1", label: "Measure Slope" },
+            { id: "c2", label: "Step Down" },
+            { id: "c3", label: "Check Loss" },
+          ],
+          narration: "Loop cleanly until reaching the floor.",
         },
       ],
     });
@@ -69,42 +77,39 @@ describe("course-reel-schema (3D Remotion)", () => {
       scenes: [
         {
           id: "1",
-          kind: "scenario_stage",
+          kind: "particle_clustering",
           chapterTitle: "Intro",
           headline: "One",
           subheadline: "",
           narration: "First short spoken scene.",
-          environment: "studio_desk",
-          propKind: "network",
-          characterMood: "explaining",
+          transitionStyle: "slide",
+          accentHue: "gold",
           actionBeats: [],
           startMs: 0,
           durationMs: 0,
         },
         {
           id: "2",
-          kind: "flow_highway",
+          kind: "network_attention",
           chapterTitle: "Flow",
           headline: "Two",
           subheadline: "",
           narration: "Second short spoken scene.",
-          environment: "server_hall",
-          propKind: "server",
-          characterMood: "pointing",
+          transitionStyle: "wipe",
+          accentHue: "cyan",
           actionBeats: [],
           startMs: 0,
           durationMs: 0,
         },
         {
           id: "3",
-          kind: "synthesis_finale",
+          kind: "anatomy_layers",
           chapterTitle: "End",
           headline: "Three",
           subheadline: "",
           narration: "Third short spoken scene.",
-          environment: "studio_desk",
-          propKind: "rocket",
-          characterMood: "celebrating",
+          transitionStyle: "zoom",
+          accentHue: "emerald",
           actionBeats: [],
           startMs: 0,
           durationMs: 0,
@@ -118,6 +123,51 @@ describe("course-reel-schema (3D Remotion)", () => {
         (timed.scenes[1]?.durationMs ?? 0) +
         (timed.scenes[2]?.durationMs ?? 0),
     );
+  });
+
+  test("normalizeStudioVideoProps tolerates null optional fields and variant LLM verbs", () => {
+    const normalized = normalizeStudioVideoProps({
+      title: "B-Trees vs LSM Trees",
+      subtitle: "Compare random writes and sequential merges",
+      scenes: [
+        {
+          id: "s1",
+          kind: "clustering",
+          headline: "Grouping Keys",
+          clusterNames: ["Memtable", "SSTable", "Compacted"],
+          curveShape: null,
+          links: null,
+          layers: null,
+          milestones: null,
+          narration: "Incoming writes land in sorted groups first.",
+          actionBeats: [{ cuePhrase: "sorted groups", action: "highlight", label: "Buffer" }],
+        },
+        {
+          id: "s2",
+          kind: "split-contrast",
+          headline: "Random vs Sequential IO",
+          leftLabel: "B-Tree Page Splits",
+          rightLabel: "LSM Append Stream",
+          clusterNames: null,
+          narration: "Compare scattered disk writes against sequential appends.",
+        },
+        {
+          id: "s3",
+          kind: "anatomy_layers",
+          headline: "Storage Stack",
+          layers: ["Write-Ahead Log", { title: "Memtable", detail: "In-memory sorted index" }],
+          narration: "Each storage tier serves a distinct speed guarantee.",
+        },
+      ],
+    });
+
+    expect(normalized).not.toBeNull();
+    expect(normalized?.scenes[0]?.kind).toBe("particle_clustering");
+    expect(normalized?.scenes[0]?.clusterNames).toEqual(["Memtable", "SSTable", "Compacted"]);
+    expect(normalized?.scenes[0]?.actionBeats[0]?.action).toBe("focus");
+    expect(normalized?.scenes[1]?.kind).toBe("split_contrast");
+    expect(normalized?.scenes[2]?.kind).toBe("anatomy_layers");
+    expect(normalized?.scenes[2]?.layers?.length).toBe(2);
   });
 });
 
@@ -149,5 +199,29 @@ describe("speech-highlight", () => {
       charLength: 5,
     });
     expect(wordIdx).toBe(10);
+  });
+});
+
+describe("explore-resources curation", () => {
+  test("classifyExploreKind separates docs, papers, interactive labs, guides, and videos", () => {
+    expect(classifyExploreKind("https://arxiv.org/abs/1706.03762", "Attention Is All You Need")).toBe("paper");
+    expect(classifyExploreKind("https://scikit-learn.org/stable/modules/clustering.html", "Clustering Docs")).toBe("docs");
+    expect(classifyExploreKind("https://distill.pub/2017/momentum/", "Why Momentum Really Works")).toBe("interactive");
+    expect(classifyExploreKind("https://realpython.com/k-means-clustering-python/", "K-Means Guide")).toBe("guide");
+    expect(classifyExploreKind("https://www.youtube.com/watch?v=12345", "Video")).toBe("video");
+  });
+
+  test("curateExploreResources deduplicates URLs, filters videos, and caps per domain", () => {
+    const curated = curateExploreResources([
+      { title: "Vid", url: "https://www.youtube.com/watch?v=abc", content: "Video" },
+      { title: "Docs 1", url: "https://docs.python.org/3/a", content: "First doc" },
+      { title: "Docs 1 Dup", url: "https://docs.python.org/3/a/", content: "Duplicate trail slash" },
+      { title: "Docs 2", url: "https://docs.python.org/3/b", content: "Second doc" },
+      { title: "Docs 3", url: "https://docs.python.org/3/c", content: "Third from same domain" },
+      { title: "Paper", url: "https://arxiv.org/abs/2301.00001", content: "Research paper summary" },
+    ]);
+
+    expect(curated.map((r) => r.title)).toEqual(["Docs 1", "Docs 2", "Paper"]);
+    expect(curated[2]?.kind).toBe("paper");
   });
 });

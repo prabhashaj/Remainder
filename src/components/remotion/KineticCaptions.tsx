@@ -2,7 +2,7 @@ import { createTikTokStyleCaptions, type Caption } from "@remotion/captions";
 import React, { useMemo } from "react";
 import { spring, useCurrentFrame, useVideoConfig } from "remotion";
 
-import type { WordCaption } from "@/lib/course-reel-schema";
+import type { WordCaption } from "../../lib/course-reel-schema";
 
 export const KineticCaptions: React.FC<{ captions: WordCaption[] }> = ({ captions }) => {
   const frame = useCurrentFrame();

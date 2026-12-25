@@ -12,13 +12,12 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import {
-  StudioSceneSchema,
-  StudioVideoPropsSchema,
-  type ActionBeat,
-  type StudioScene,
+  STUDIO_SCRIPT_JSON_CONTRACT,
+  alignActionBeatsToCaptions,
+  extractReelJson,
+  normalizeStudioVideoProps,
   type StudioVideoProps,
-  type WordCaption,
-} from "./types";
+} from "../../src/lib/course-reel-schema";
 
 const execFileAsync = promisify(execFile);
 
@@ -29,7 +28,6 @@ const REPO_ROOT = path.resolve(STUDIO_ROOT, "..");
 
 let cachedBundleUrl: string | null = null;
 
-/** Load root `.env` variables if running directly via CLI/worker. */
 export function loadWorkspaceEnv() {
   const envPath = path.join(REPO_ROOT, ".env");
   if (!fs.existsSync(envPath)) return;
@@ -59,7 +57,6 @@ function getAiModel() {
     const groq = createGroq({ apiKey: groqKey });
     return {
       model: groq(process.env.GROQ_MODEL || process.env.AI_MODEL || "openai/gpt-oss-120b"),
-      name: "groq",
     };
   }
   const mistralKey = process.env.MISTRAL_API_KEY;
@@ -67,7 +64,6 @@ function getAiModel() {
     const mistral = createMistral({ apiKey: mistralKey });
     return {
       model: mistral(process.env.MISTRAL_MODEL || "mistral-medium-latest"),
-      name: "mistral",
     };
   }
   const geminiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
@@ -75,7 +71,6 @@ function getAiModel() {
     const google = createGoogleGenerativeAI({ apiKey: geminiKey });
     return {
       model: google(process.env.GEMINI_MODEL || "gemini-2.5-flash"),
-      name: "gemini",
     };
   }
   const openaiKey = process.env.OPENAI_API_KEY;
@@ -87,181 +82,10 @@ function getAiModel() {
     });
     return {
       model: openai(process.env.OPENAI_MODEL || "gpt-4o-mini"),
-      name: "openai",
     };
   }
   throw new Error("No AI API key configured in .env");
 }
-
-function extractJson(text: string): unknown {
-  const trimmed = text.trim();
-  const match = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = match && match[1] ? match[1].trim() : trimmed;
-  const first = candidate.indexOf("{");
-  const last = candidate.lastIndexOf("}");
-  if (first >= 0 && last > first) {
-    return JSON.parse(candidate.slice(first, last + 1));
-  }
-  return JSON.parse(candidate);
-}
-
-/** Match each scene's cuePhrase against exact TTS WordBoundary captions so 3D actions fire on the exact spoken word. */
-function alignActionBeatsToAudio(
-  beats: ActionBeat[],
-  sceneStartMs: number,
-  sceneDurationMs: number,
-  sceneCaptions: WordCaption[],
-): ActionBeat[] {
-  if (beats.length === 0) return [];
-
-  const normWords = sceneCaptions.map((c) =>
-    c.text.toLowerCase().replace(/[^a-z0-9]/g, ""),
-  );
-
-  return beats.map((beat, idx) => {
-    const cueTokens = beat.cuePhrase
-      .toLowerCase()
-      .split(/\s+/)
-      .map((w) => w.replace(/[^a-z0-9]/g, ""))
-      .filter(Boolean);
-
-    let matchedMs: number | undefined;
-    if (cueTokens.length > 0 && normWords.length > 0) {
-      // Find first exact token window match inside this scene's spoken words
-      for (let i = 0; i <= normWords.length - cueTokens.length; i++) {
-        let allMatch = true;
-        for (let k = 0; k < cueTokens.length; k++) {
-          if (normWords[i + k] !== cueTokens[k]) {
-            allMatch = false;
-            break;
-          }
-        }
-        if (allMatch) {
-          matchedMs = sceneCaptions[i]?.startMs;
-          break;
-        }
-      }
-      // Single-token fallback match
-      if (matchedMs === undefined) {
-        const firstToken = cueTokens[0];
-        const hitIdx = normWords.findIndex((w) => w === firstToken);
-        if (hitIdx >= 0) {
-          matchedMs = sceneCaptions[hitIdx]?.startMs;
-        }
-      }
-    }
-
-    const fallbackMs = Math.round(sceneStartMs + (sceneDurationMs * idx) / Math.max(1, beats.length));
-    return {
-      ...beat,
-      cueMs: matchedMs ?? fallbackMs,
-    };
-  });
-}
-
-const SCRIPT_JSON_CONTRACT = `
-Return ONLY valid raw JSON matching this schema (NO source code scenes; pure conceptual 3D visual storytelling):
-{
-  "title": "Episode Title (4-8 words)",
-  "subtitle": "One crisp conceptual summary sentence",
-  "scenes": [
-    {
-      "id": "scene-1",
-      "kind": "scenario_stage",
-      "chapterTitle": "The Problem",
-      "headline": "Short Bold Headline",
-      "subheadline": "1 crisp intuition sentence.",
-      "environment": "server_hall",
-      "propKind": "database",
-      "characterMood": "thinking",
-      "narration": "35-48 words of natural spoken voiceover without markdown.",
-      "actionBeats": [
-        { "cuePhrase": "exact words from narration", "action": "focus", "label": "Short Beat Card 1" },
-        { "cuePhrase": "later exact phrase", "action": "pulse", "label": "Short Beat Card 2" }
-      ]
-    },
-    {
-      "id": "scene-2",
-      "kind": "cutaway_mechanism",
-      "chapterTitle": "Inside Look",
-      "headline": "Beneath the Surface Layer",
-      "subheadline": "How internal layers absorb and transform work.",
-      "environment": "server_hall",
-      "propKind": "database",
-      "characterMood": "pointing",
-      "cutawayTopLabel": "Top Interface Layer",
-      "cutawayBottomLabel": "Internal Buffer Mechanism",
-      "narration": "...",
-      "actionBeats": [
-        { "cuePhrase": "...", "action": "focus", "label": "..." },
-        { "cuePhrase": "...", "action": "accelerate", "label": "..." }
-      ]
-    },
-    {
-      "id": "scene-3",
-      "kind": "anatomy_orbit",
-      "chapterTitle": "Core Anatomy",
-      "headline": "Inspecting Every Layer",
-      "subheadline": "Watch how the sub-components fit together.",
-      "environment": "neural_cosmos",
-      "propKind": "neural",
-      "characterMood": "inspecting",
-      "narration": "...",
-      "actionBeats": [
-        { "cuePhrase": "...", "action": "explode", "label": "..." },
-        { "cuePhrase": "...", "action": "pulse", "label": "..." }
-      ]
-    },
-    {
-      "id": "scene-4",
-      "kind": "flow_highway",
-      "chapterTitle": "Causal Flow",
-      "headline": "How Signals Travel End-to-End",
-      "environment": "optics_lab",
-      "propKind": "network",
-      "diagramNodes": [
-        { "id": "n1", "label": "Stage 1", "role": "Intake" },
-        { "id": "n2", "label": "Stage 2", "role": "Transform" },
-        { "id": "n3", "label": "Stage 3", "role": "Output" }
-      ],
-      "narration": "...",
-      "actionBeats": [
-        { "cuePhrase": "...", "action": "focus", "label": "Stage 1" },
-        { "cuePhrase": "...", "action": "accelerate", "label": "Stage 2" },
-        { "cuePhrase": "...", "action": "pulse", "label": "Stage 3" }
-      ]
-    },
-    {
-      "id": "scene-5",
-      "kind": "scale_comparison",
-      "chapterTitle": "Why It Wins",
-      "headline": "Old Way vs Better Way",
-      "environment": "optics_lab",
-      "propKind": "scale",
-      "leftLabel": "Naive Approach",
-      "rightLabel": "Optimized Mechanism",
-      "narration": "...",
-      "actionBeats": [
-        { "cuePhrase": "...", "action": "focus", "label": "Naive Bottleneck" },
-        { "cuePhrase": "...", "action": "compare_tip", "label": "Scalable Gain" }
-      ]
-    },
-    {
-      "id": "scene-6",
-      "kind": "synthesis_finale",
-      "chapterTitle": "Key Takeaway",
-      "headline": "Remember This Mental Model",
-      "environment": "studio_desk",
-      "propKind": "rocket",
-      "characterMood": "celebrating",
-      "narration": "...",
-      "actionBeats": [
-        { "cuePhrase": "...", "action": "focus", "label": "Anchor 1" },
-        { "cuePhrase": "...", "action": "pulse", "label": "Anchor 2" }
-      ]
-    }
-  ]
-}`;
 
 export async function generateVideoScript(params: {
   title: string;
@@ -271,7 +95,7 @@ export async function generateVideoScript(params: {
   const skillPath = path.join(REPO_ROOT, "skills", "remotion-3d-course", "SKILL.md");
   const skillMd = fs.existsSync(skillPath)
     ? fs.readFileSync(skillPath, "utf8")
-    : "Direct a 16:9 pure-theory 3D animated explainer video synced to spoken cues with zero code blocks.";
+    : "Direct a bespoke 16:9 animated conceptual explainer video.";
 
   const { model } = getAiModel();
 
@@ -281,67 +105,22 @@ Lesson Title: ${params.title}
 Lesson Material:
 ${params.content.slice(0, 5200)}
 
-Create a 5 to 6 scene 16:9 widescreen pure-theory 3D explainer video following SKILL.md.
-- NEVER show code blocks or syntax; explain the intuition, physical analogies, mechanisms, and causal flow visually in 3D.
-- Pick an environment and propKind that strictly match the topic (${params.topic} / ${params.title}).
-- Include 2-3 actionBeats per scene with exact cuePhrase substrings copied from that scene's narration.
-Output ONLY raw JSON.`;
+Create a bespoke 5 to 6 scene 16:9 visual explainer tailored specifically to "${params.title}" using varied simulators and custom topic data. Output ONLY raw JSON.`;
 
   const res = await generateText({
     model,
-    system: `${skillMd}\n\n${SCRIPT_JSON_CONTRACT}`,
+    system: `${skillMd}\n\n${STUDIO_SCRIPT_JSON_CONTRACT}`,
     prompt,
     maxRetries: 1,
     abortSignal: AbortSignal.timeout(28000),
   });
 
-  const raw = extractJson(res.text) as Record<string, unknown>;
-  const rawScenes = Array.isArray(raw.scenes) ? raw.scenes : [];
-
-  const scenes: StudioScene[] = rawScenes.slice(0, 7).map((s, idx) => {
-    const rec = s && typeof s === "object" ? (s as Record<string, unknown>) : {};
-    const parsed = StudioSceneSchema.safeParse({
-      ...rec,
-      id: typeof rec.id === "string" && rec.id.trim() ? rec.id : `scene-${idx + 1}`,
-      chapterTitle:
-        typeof rec.chapterTitle === "string" && rec.chapterTitle.trim()
-          ? rec.chapterTitle
-          : `Part ${idx + 1}`,
-      headline:
-        typeof rec.headline === "string" && rec.headline.trim()
-          ? rec.headline
-          : params.title,
-      narration:
-        typeof rec.narration === "string" && rec.narration.trim()
-          ? rec.narration
-          : params.title,
-    });
-    if (parsed.success) return parsed.data;
-    return {
-      id: `scene-${idx + 1}`,
-      kind: "scenario_stage",
-      chapterTitle: `Part ${idx + 1}`,
-      headline: params.title,
-      subheadline: "",
-      narration: `Let us understand the core theory behind ${params.title}.`,
-      environment: "studio_desk",
-      propKind: "network",
-      characterMood: "explaining",
-      actionBeats: [],
-      startMs: 0,
-      durationMs: 6000,
-    };
-  });
-
-  return StudioVideoPropsSchema.parse({
-    title: typeof raw.title === "string" && raw.title.trim() ? raw.title : params.title,
-    subtitle:
-      typeof raw.subtitle === "string" && raw.subtitle.trim()
-        ? raw.subtitle
-        : `Visual theory walkthrough of ${params.title}`,
-    topic: params.topic,
-    scenes,
-  });
+  const raw = extractReelJson(res.text);
+  const parsed = normalizeStudioVideoProps(raw, params.title);
+  if (!parsed) {
+    throw new Error("Failed to parse valid video script from AI response");
+  }
+  return parsed;
 }
 
 async function getServeUrl(): Promise<string> {
@@ -390,7 +169,6 @@ export async function renderLessonToMp4(params: {
       "utf8",
     );
 
-    // Synthesize Neural Edge-TTS audio + exact WordBoundary timestamps + transition SFX in parallel
     const pythonExe = process.env.PYTHON_PATH || "python";
     await Promise.all([
       execFileAsync(pythonExe, [
@@ -418,7 +196,6 @@ export async function renderLessonToMp4(params: {
       captions: Array<{ text: string; startMs: number; endMs: number }>;
     };
 
-    // Align every scene AND every 3D actionBeat cuePhrase directly to exact spoken WordBoundary ms
     const syncedScenes = baseProps.scenes.map((scene, idx) => {
       const timing = manifest.scenes[idx];
       const startMs = timing?.startMs ?? idx * 6000;
@@ -426,7 +203,7 @@ export async function renderLessonToMp4(params: {
       const sceneCaptions = manifest.captions.filter(
         (c) => c.startMs >= startMs && c.startMs < startMs + durationMs,
       );
-      const alignedBeats = alignActionBeatsToAudio(
+      const alignedBeats = alignActionBeatsToCaptions(
         scene.actionBeats ?? [],
         startMs,
         durationMs,
@@ -457,7 +234,6 @@ export async function renderLessonToMp4(params: {
       serveUrl,
       id: "CourseExplainer",
       inputProps,
-      chromiumOptions: { gl: "angle" },
     });
 
     let lastLoggedPct = -10;
@@ -467,7 +243,6 @@ export async function renderLessonToMp4(params: {
       codec: "h264",
       outputLocation: params.outputMp4Path,
       inputProps,
-      chromiumOptions: { gl: "angle" },
       onProgress: ({ progress }) => {
         const pct = Math.floor(progress * 100);
         if (pct >= lastLoggedPct + 15 || pct === 100) {

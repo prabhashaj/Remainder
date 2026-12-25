@@ -25,6 +25,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { MessageResponse } from "@/components/ai-elements/message";
+import { ExploreResourcesSection } from "@/components/explore-resources-section";
 import { SpeechAndCopyToolbar } from "@/components/speech-and-copy";
 import { Button } from "@/components/ui/button";
 import { ExpandableImage } from "@/components/ui/expandable-image";
@@ -38,7 +39,7 @@ import {
   updateRoadmapItem,
   type RoadmapItem,
 } from "@/lib/db";
-import { generateLesson } from "@/lib/lesson.functions";
+import { fetchItemExploreResources, generateLesson } from "@/lib/lesson.functions";
 import { generateFlashcardsForItem, fetchFlashcardCountForItem } from "@/lib/srs.functions";
 import { useRegisterTopic } from "@/lib/topic-context";
 import { useFocusTimer } from "@/components/focus-timer";
@@ -74,6 +75,7 @@ function LessonPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const runLesson = useServerFn(generateLesson);
+  const runFetchExplore = useServerFn(fetchItemExploreResources);
   const runGenerateFlashcards = useServerFn(generateFlashcardsForItem);
   const runFetchCardCount = useServerFn(fetchFlashcardCountForItem);
   const { start: startTimer } = useFocusTimer();
@@ -108,6 +110,21 @@ function LessonPage() {
     queryKey: ["flashcard-count-item", itemId],
     queryFn: () => runFetchCardCount({ data: { itemId } }),
     enabled: Boolean(item?.content),
+  });
+
+  const { data: exploreResources = [], isLoading: exploreLoading } = useQuery({
+    queryKey: ["item-explore-resources", itemId],
+    queryFn: () => runFetchExplore({ data: { itemId } }),
+    enabled: Boolean(item?.content),
+  });
+
+  const refreshExplore = useMutation({
+    mutationFn: () => runFetchExplore({ data: { itemId, forceRefresh: true } }),
+    onSuccess: (fresh) => {
+      qc.setQueryData(["item-explore-resources", itemId], fresh);
+      void qc.invalidateQueries({ queryKey: ["roadmap-explore-resources", item?.roadmap_id] });
+      toast.success("Updated sources to explore!");
+    },
   });
 
   // Calculate previous and next subtopics for sequential reading
@@ -177,6 +194,8 @@ function LessonPage() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["roadmap-item", itemId] });
       void qc.invalidateQueries({ queryKey: ["roadmap-items"] });
+      void qc.invalidateQueries({ queryKey: ["item-explore-resources", itemId] });
+      void qc.invalidateQueries({ queryKey: ["roadmap-explore-resources", item?.roadmap_id] });
     },
   });
 
@@ -260,38 +279,52 @@ function LessonPage() {
 
     return (
       <>
-        {/* Top Classic Full-Width 16:9 Video + Top Relevant Visuals Strip */}
-        {showReelHere && (
-          <div className="mt-5 font-sans">
-            <LessonReelPlayer
-              itemId={item.id}
-              itemTitle={item.title}
-              hasLessonContent={hasContent}
-            />
-          </div>
-        )}
-
-        {hasTopImages && (
-          <section className="mt-6 font-sans">
-            <div
-              className={`grid gap-5 ${
-                images.slice(0, 2).length === 1
-                  ? "grid-cols-1"
-                  : "grid-cols-1 sm:grid-cols-2"
-              }`}
-            >
-              {images.slice(0, 2).map((img) => (
-                <ExpandableImage
-                  key={img.url}
-                  src={img.url}
-                  alt={img.caption ?? `${item.title} visual illustration`}
-                  showCaption={false}
-                  imageClassName="w-full max-h-[460px] object-contain"
-                  containerClassName="w-full max-w-none my-0 shadow-soft"
+        {/* Top Side-by-Side 16:9 Video + Relevant Topic Visual(s) */}
+        {(showReelHere || hasTopImages) && (
+          <div
+            className={`mt-5 grid gap-6 items-center ${
+              showReelHere && hasTopImages
+                ? "grid-cols-1 lg:grid-cols-[1.45fr_1fr]"
+                : "grid-cols-1"
+            }`}
+          >
+            {showReelHere && (
+              <div className="min-w-0 font-sans [&>section]:mt-0">
+                <LessonReelPlayer
+                  itemId={item.id}
+                  itemTitle={item.title}
+                  hasLessonContent={hasContent}
                 />
-              ))}
-            </div>
-          </section>
+              </div>
+            )}
+
+            {hasTopImages && (
+              <section className="min-w-0 font-sans">
+                <div
+                  className={`grid gap-4 ${
+                    showReelHere || images.slice(0, 2).length === 1
+                      ? "grid-cols-1"
+                      : "grid-cols-1 sm:grid-cols-2"
+                  }`}
+                >
+                  {images.slice(0, 2).map((img) => (
+                    <ExpandableImage
+                      key={img.url}
+                      src={img.url}
+                      alt={img.caption ?? `${item.title} visual illustration`}
+                      showCaption={false}
+                      imageClassName={
+                        showReelHere
+                          ? "w-full max-h-[380px] object-contain"
+                          : "w-full max-h-[460px] object-contain"
+                      }
+                      containerClassName="w-full max-w-none my-0 shadow-soft"
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
         )}
 
         {generating && !hasContent ? (
@@ -326,6 +359,16 @@ function LessonPage() {
               Write this lesson
             </Button>
           </div>
+        )}
+
+        {hasContent && (
+          <ExploreResourcesSection
+            resources={exploreResources}
+            topicLabel={item.title}
+            loading={exploreLoading}
+            refreshing={refreshExplore.isPending}
+            onRefresh={() => refreshExplore.mutate()}
+          />
         )}
 
         {videos.length > 0 && (

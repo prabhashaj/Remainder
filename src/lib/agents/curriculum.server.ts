@@ -2,13 +2,74 @@ import { generateText } from "ai";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { createAiGatewayProvider, getAiModelName } from "@/lib/ai-gateway.server";
+import { createLRUCache } from "@/lib/cache.server";
+import {
+  curateExploreResources,
+  mapRoadmapResourceToExplore,
+  type ExploreResource,
+} from "@/lib/explore-resources";
 import { searchTopicPhotos, tavilySearch } from "@/lib/tavily.server";
+import { normalizeSlug } from "@/lib/universal-cache.server";
 import { extractYouTubeId } from "@/lib/youtube";
 import { searchYouTubeDirect } from "@/lib/youtube.server";
 import { log } from "@/lib/logger.server";
 import type { Database } from "@/integrations/supabase/types";
 
 type Supabase = SupabaseClient<Database>;
+
+const exploreL1 = createLRUCache<ExploreResource[]>({
+  maxItems: 500,
+  ttlMs: 24 * 60 * 60 * 1000,
+});
+
+function cleanTopicLabel(t: string | null | undefined): string {
+  if (!t) return "";
+  return t.replace(/^(Phase|Part|Section|Chapter|\d+\.)\s*\d*:?\s*/i, "").trim();
+}
+
+async function persistExploreResources(
+  supabase: Supabase,
+  params: {
+    userId: string;
+    roadmapId: string;
+    roadmapItemId: string | null;
+    resources: ExploreResource[];
+    replaceExisting?: boolean;
+  },
+): Promise<void> {
+  if (params.resources.length === 0) return;
+
+  try {
+    let deleteQuery = supabase
+      .from("roadmap_resources")
+      .delete()
+      .eq("roadmap_id", params.roadmapId)
+      .eq("user_id", params.userId)
+      .neq("kind", "video");
+
+    deleteQuery = params.roadmapItemId
+      ? deleteQuery.eq("roadmap_item_id", params.roadmapItemId)
+      : deleteQuery.is("roadmap_item_id", null);
+
+    if (params.replaceExisting) {
+      await deleteQuery;
+    }
+
+    await supabase.from("roadmap_resources").insert(
+      params.resources.map((r) => ({
+        user_id: params.userId,
+        roadmap_id: params.roadmapId,
+        roadmap_item_id: params.roadmapItemId,
+        title: r.title,
+        url: r.url,
+        kind: r.kind,
+        duration_text: r.snippet || null,
+      })),
+    );
+  } catch (err) {
+    log("warn", "persist_explore_resources_failed", { error: String(err) });
+  }
+}
 
 export type LessonImage = { url: string; caption: string | null };
 export type LessonVideo = {
@@ -96,6 +157,25 @@ export async function writeLesson(params: {
           content_status: "ready",
         })
         .eq("id", itemId);
+
+      // Seed curated reading resources from cache if this item doesn't have any yet
+      const exploreKey = `${normalizeSlug(subject)}:${normalizeSlug(item.title)}`;
+      const cachedExplore = exploreL1.get(exploreKey);
+      if (cachedExplore && cachedExplore.length > 0) {
+        const { count } = await supabase
+          .from("roadmap_resources")
+          .select("id", { count: "exact", head: true })
+          .eq("roadmap_item_id", itemId)
+          .neq("kind", "video");
+        if (!count) {
+          void persistExploreResources(supabase, {
+            userId: params.userId,
+            roadmapId: item.roadmap_id,
+            roadmapItemId: item.id,
+            resources: cachedExplore,
+          });
+        }
+      }
 
       return { success: true, cached: true, title: item.title };
     }
@@ -265,19 +345,184 @@ Write the lesson now.`,
     videos,
   ).catch(() => {});
 
-  // Mirror the videos into the resource library so they show on the roadmap too.
-  if (videos.length > 0) {
-    await supabase.from("roadmap_resources").insert(
-      videos.map((v) => ({
-        user_id: params.userId,
-        roadmap_id: item.roadmap_id,
-        roadmap_item_id: item.id,
-        title: v.title,
-        url: v.url,
-        kind: "video",
-      })),
-    );
+  const exploreResources = curateExploreResources(research.results, 6);
+  const exploreKey = `${normalizeSlug(subject)}:${normalizeSlug(item.title)}`;
+  if (exploreResources.length > 0) {
+    exploreL1.set(exploreKey, exploreResources);
   }
 
+  // Mirror curated sources & videos into roadmap_resources so learners can explore more per chapter and roadmap.
+  await Promise.all([
+    persistExploreResources(supabase, {
+      userId: params.userId,
+      roadmapId: item.roadmap_id,
+      roadmapItemId: item.id,
+      resources: exploreResources,
+      replaceExisting: params.force ?? false,
+    }),
+    videos.length > 0
+      ? supabase.from("roadmap_resources").insert(
+          videos.map((v) => ({
+            user_id: params.userId,
+            roadmap_id: item.roadmap_id,
+            roadmap_item_id: item.id,
+            title: v.title,
+            url: v.url,
+            kind: "video",
+          })),
+        )
+      : Promise.resolve(),
+  ]);
+
   return { success: true, title: item.title };
+}
+
+/**
+ * Retrieves or generates curated "Resources to Explore" sources for a chapter/lesson item.
+ * Persists results in `roadmap_resources` so subsequent visits load instantaneously.
+ */
+export async function getOrCurateItemExploreResources(params: {
+  itemId: string;
+  userId: string;
+  supabase: Supabase;
+  forceRefresh?: boolean;
+}): Promise<ExploreResource[]> {
+  const { supabase, itemId, userId, forceRefresh = false } = params;
+
+  if (!forceRefresh) {
+    const { data: existing } = await supabase
+      .from("roadmap_resources")
+      .select("id, title, url, kind, duration_text")
+      .eq("roadmap_item_id", itemId)
+      .neq("kind", "video")
+      .order("created_at", { ascending: true });
+
+    if (existing && existing.length > 0) {
+      return existing.map(mapRoadmapResourceToExplore);
+    }
+  }
+
+  const { data: item } = await supabase
+    .from("roadmap_items")
+    .select("id, title, phase, parent_id, roadmap_id")
+    .eq("id", itemId)
+    .maybeSingle();
+  if (!item) return [];
+
+  const [{ data: roadmap }, { data: parent }] = await Promise.all([
+    supabase.from("roadmaps").select("topic").eq("id", item.roadmap_id).maybeSingle(),
+    item.parent_id
+      ? supabase.from("roadmap_items").select("title").eq("id", item.parent_id).maybeSingle()
+      : Promise.resolve({ data: null as { title: string } | null }),
+  ]);
+
+  const subject = roadmap?.topic ?? "";
+  const cacheKey = `${normalizeSlug(subject)}:${normalizeSlug(item.title)}`;
+
+  if (!forceRefresh) {
+    const cached = exploreL1.get(cacheKey);
+    if (cached && cached.length > 0) {
+      void persistExploreResources(supabase, {
+        userId,
+        roadmapId: item.roadmap_id,
+        roadmapItemId: item.id,
+        resources: cached,
+      });
+      return cached;
+    }
+  }
+
+  const queryParts = [
+    cleanTopicLabel(item.title),
+    cleanTopicLabel(parent?.title),
+    cleanTopicLabel(subject),
+  ].filter(Boolean);
+  const query = `${queryParts.slice(0, 2).join(" ")} documentation guide deep dive`.trim();
+
+  const search = await tavilySearch(query, { maxResults: 8, depth: "basic" });
+  const curated = curateExploreResources(search.results, 6);
+  if (curated.length > 0) {
+    exploreL1.set(cacheKey, curated);
+    await persistExploreResources(supabase, {
+      userId,
+      roadmapId: item.roadmap_id,
+      roadmapItemId: item.id,
+      resources: curated,
+      replaceExisting: forceRefresh,
+    });
+  }
+  return curated;
+}
+
+/**
+ * Retrieves or generates curated "Resources to Explore" sources for an entire roadmap/topic.
+ */
+export async function getOrCurateRoadmapExploreResources(params: {
+  roadmapId: string;
+  userId: string;
+  supabase: Supabase;
+  forceRefresh?: boolean;
+}): Promise<ExploreResource[]> {
+  const { supabase, roadmapId, userId, forceRefresh = false } = params;
+
+  if (!forceRefresh) {
+    const { data: existing } = await supabase
+      .from("roadmap_resources")
+      .select("id, title, url, kind, duration_text")
+      .eq("roadmap_id", roadmapId)
+      .neq("kind", "video")
+      .order("created_at", { ascending: true })
+      .limit(9);
+
+    if (existing && existing.length >= 3) {
+      const unique: ExploreResource[] = [];
+      const seenUrls = new Set<string>();
+      for (const row of existing) {
+        const key = row.url.trim().toLowerCase();
+        if (seenUrls.has(key)) continue;
+        seenUrls.add(key);
+        unique.push(mapRoadmapResourceToExplore(row));
+        if (unique.length >= 6) break;
+      }
+      return unique;
+    }
+  }
+
+  const { data: roadmap } = await supabase
+    .from("roadmaps")
+    .select("id, topic")
+    .eq("id", roadmapId)
+    .maybeSingle();
+  if (!roadmap) return [];
+
+  const cacheKey = `roadmap:${normalizeSlug(roadmap.topic)}`;
+  if (!forceRefresh) {
+    const cached = exploreL1.get(cacheKey);
+    if (cached && cached.length > 0) {
+      await persistExploreResources(supabase, {
+        userId,
+        roadmapId: roadmap.id,
+        roadmapItemId: null,
+        resources: cached,
+      });
+      return cached;
+    }
+  }
+
+  const search = await tavilySearch(
+    `${cleanTopicLabel(roadmap.topic)} best documentation guide textbook interactive resources`,
+    { maxResults: 8, depth: "basic" },
+  );
+  const curated = curateExploreResources(search.results, 6);
+  if (curated.length > 0) {
+    exploreL1.set(cacheKey, curated);
+    await persistExploreResources(supabase, {
+      userId,
+      roadmapId: roadmap.id,
+      roadmapItemId: null,
+      resources: curated,
+      replaceExisting: forceRefresh,
+    });
+  }
+  return curated;
 }

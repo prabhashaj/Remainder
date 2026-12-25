@@ -34,7 +34,7 @@ import {
 } from "@/lib/course-reel-schema";
 import { speechService, useSpeech } from "@/lib/speech-service";
 
-const VIDEO_CACHE_PREFIX = "remispace:lesson-video:v3:";
+const VIDEO_CACHE_PREFIX = "remispace:lesson-video:v5:";
 const SPEED_OPTIONS = [0.85, 1, 1.25, 1.5] as const;
 
 function readCachedVideoProps(itemId: string): StudioVideoProps | null {
