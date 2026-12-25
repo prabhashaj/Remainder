@@ -160,10 +160,25 @@ export function RemiDock() {
   return <RemiDockInner />;
 }
 
+export const OPEN_REMI_DOCK_EVENT = "remispace:open-remi";
+
 function RemiDockInner() {
   const { topic } = useTopicContext();
   const [open, setOpen] = useState(false);
+  const [frameSuggestion, setFrameSuggestion] = useState<string | null>(null);
   const { threadId, startFresh } = useDockThread(open);
+
+  useEffect(() => {
+    function handleOpenRemi(e: Event) {
+      const detail = (e as CustomEvent<{ prompt?: string }>).detail;
+      if (detail?.prompt) {
+        setFrameSuggestion(detail.prompt);
+      }
+      setOpen(true);
+    }
+    window.addEventListener(OPEN_REMI_DOCK_EVENT, handleOpenRemi);
+    return () => window.removeEventListener(OPEN_REMI_DOCK_EVENT, handleOpenRemi);
+  }, []);
 
   if (!open) {
     return (
@@ -196,7 +211,7 @@ function RemiDockInner() {
         }
       />
       {threadId ? (
-        <DockChat threadId={threadId} topic={topic} />
+        <DockChat threadId={threadId} topic={topic} extraSuggestion={frameSuggestion} />
       ) : (
         <div className="px-5 py-6 text-base text-muted-foreground">Waking Remi up…</div>
       )}
@@ -226,9 +241,11 @@ export function RemiPanel({ className = "" }: { className?: string }) {
 function DockChat({
   threadId,
   topic,
+  extraSuggestion,
 }: {
   threadId: string;
   topic: { itemId: string; label: string } | null;
+  extraSuggestion?: string | null | undefined;
 }) {
   const { data: messages = [], isLoading } = useQuery({
     queryKey: ["thread-messages", threadId],
@@ -242,19 +259,28 @@ function DockChat({
   }
 
   const initial = messages;
+  const baseSuggestions = [
+    "Create a roadmap to learn Agentic AI",
+    "Explain what is photosynthesis",
+  ];
+  const suggestions = extraSuggestion
+    ? [extraSuggestion, ...baseSuggestions.slice(0, 1)]
+    : baseSuggestions;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {extraSuggestion && (
+        <div className="mx-4 mt-2 flex items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary/8 px-3 py-1.5 text-xs text-foreground">
+          <span className="truncate font-medium">{extraSuggestion}</span>
+        </div>
+      )}
       <RemiChat
         key={threadId}
         threadId={threadId}
         initialMessages={initial}
         compact
         topic={topic}
-        suggestions={[
-          "Create a roadmap to learn Agentic AI",
-          "Explain what is photosynthesis",
-        ]}
+        suggestions={suggestions}
       />
     </div>
   );

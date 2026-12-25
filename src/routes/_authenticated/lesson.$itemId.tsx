@@ -45,6 +45,7 @@ import { useFocusTimer } from "@/components/focus-timer";
 import { QuizModal } from "@/components/quiz-modal";
 import { CheckpointGate } from "@/components/checkpoint-gate";
 import { FlashcardReview } from "@/components/flashcard-review";
+import { LessonReelPlayer } from "@/components/lesson-reel-player";
 import { extractYouTubeId, getYouTubeEmbedUrl, getYouTubeWatchUrl } from "@/lib/youtube";
 import type { LessonImage, LessonVideo } from "@/lib/agents/curriculum.server";
 
@@ -261,14 +262,23 @@ function LessonPage() {
           </p>
         </div>
       ) : hasContent ? (
-        <article className={`mt-8 font-serif ${fontSizeClass}`}>
-          <MessageResponse>{item.content ?? ""}</MessageResponse>
-          <SpeechAndCopyToolbar
-            text={item.content ?? ""}
-            id={`lesson-${item.id}`}
-            className="mt-4 font-sans"
-          />
-        </article>
+        <>
+          <div className="font-sans">
+            <LessonReelPlayer
+              itemId={item.id}
+              itemTitle={item.title}
+              hasLessonContent={hasContent}
+            />
+          </div>
+          <article className={`mt-8 font-serif ${fontSizeClass}`}>
+            <MessageResponse>{item.content ?? ""}</MessageResponse>
+            <SpeechAndCopyToolbar
+              text={item.content ?? ""}
+              id={`lesson-${item.id}`}
+              className="mt-4 font-sans"
+            />
+          </article>
+        </>
       ) : (
         <div className="panel-soft mt-8 px-6 py-10 text-center">
           <p className="text-sm text-muted-foreground">

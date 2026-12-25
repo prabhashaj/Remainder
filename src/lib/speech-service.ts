@@ -153,14 +153,22 @@ export function cleanTextForSpeech(text: string): string {
 }
 
 /**
- * Splits text into small, natural spoken chunks (100–220 characters max).
- * Ensures sentences or natural clauses are kept together so speech flows smoothly
- * and avoids Chrome's 15-second utterance timeout bug.
+ * Splits text into natural spoken chunks (~280 characters max) by grouping consecutive
+ * short sentences together. This minimizes inter-chunk pauses while staying well under
+ * Chrome's 15-second utterance timeout bug.
  */
-export function chunkText(text: string, maxChunkLength = 180): string[] {
+export function chunkText(text: string, maxChunkLength = 280): string[] {
   if (!text) return [];
 
   const rawChunks: string[] = [];
+  let pendingSentenceGroup = "";
+
+  const flushPending = () => {
+    if (pendingSentenceGroup) {
+      rawChunks.push(pendingSentenceGroup);
+      pendingSentenceGroup = "";
+    }
+  };
 
   // Split by sentence boundaries, preserving decimals (e.g. 5.4, 3.14) without breaking them
   const sentenceRegex = /(?:[^.!?;\n]|\.(?!\s|\n|$)|(?<=\d)\.(?=\d))+[.!?;\n]*(?:\s+|$)/g;
@@ -171,8 +179,17 @@ export function chunkText(text: string, maxChunkLength = 180): string[] {
     if (!sentence) continue;
 
     if (sentence.length <= maxChunkLength) {
-      rawChunks.push(sentence);
+      const candidate = pendingSentenceGroup
+        ? `${pendingSentenceGroup} ${sentence}`
+        : sentence;
+      if (candidate.length <= maxChunkLength) {
+        pendingSentenceGroup = candidate;
+      } else {
+        flushPending();
+        pendingSentenceGroup = sentence;
+      }
     } else {
+      flushPending();
       // Split sentence into clauses by commas, colons, dashes
       const clauseRegex = /(?:[^,:\u2014-]|\.(?!\s|\n|$)|(?<=\d)\.(?=\d))+[,:\u2014-]*(?:\s+|$)/g;
       const clauses = sentence.match(clauseRegex) || [sentence];
@@ -214,6 +231,7 @@ export function chunkText(text: string, maxChunkLength = 180): string[] {
     }
   }
 
+  flushPending();
   return rawChunks.filter((c) => c.length > 0);
 }
 
@@ -330,6 +348,7 @@ class SpeechEngine {
   // Active utterance reference retention to prevent V8/WebKit garbage-collection bugs
   private activeUtterances = new Set<SpeechSynthesisUtterance>();
   private keepAliveInterval: ReturnType<typeof setInterval> | null = null;
+  private onCompleteCallback: (() => void) | null = null;
   private listeners = new Set<() => void>();
 
   constructor() {
@@ -494,7 +513,7 @@ class SpeechEngine {
         synth.pause();
         synth.resume();
       }
-    }, 9000);
+    }, 11000);
   }
 
   private stopKeepAlive() {
@@ -529,10 +548,11 @@ class SpeechEngine {
     this.start(text, id);
   }
 
-  public start(text: string, id: string) {
+  public start(text: string, id: string, onComplete?: () => void) {
     if (!this.isSupported) return;
 
     this.stop();
+    this.onCompleteCallback = onComplete ?? null;
 
     const clean = cleanTextForSpeech(text);
     if (!clean) {
@@ -555,13 +575,15 @@ class SpeechEngine {
     this.speakCurrentChunk();
   }
 
-  private speakCurrentChunk() {
+  private speakCurrentChunk(cancelFirst = true) {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
     const synth = window.speechSynthesis;
 
-    // Clear active utterance references and cancel current speech
+    // Clear active utterance references; only cancel when interrupting/restarting
     this.activeUtterances.clear();
-    synth.cancel();
+    if (cancelFirst) {
+      synth.cancel();
+    }
 
     // Chrome audio engine unlock
     if (synth.paused) {
@@ -604,7 +626,7 @@ class SpeechEngine {
       if (this.status === "playing") {
         this.currentChunkIndex++;
         if (this.currentChunkIndex < this.currentChunks.length) {
-          this.speakCurrentChunk();
+          this.speakCurrentChunk(false);
         } else {
           this.finish();
         }
@@ -620,19 +642,23 @@ class SpeechEngine {
       if (this.status === "playing" && e.error !== "interrupted" && e.error !== "canceled") {
         this.currentChunkIndex++;
         if (this.currentChunkIndex < this.currentChunks.length) {
-          this.speakCurrentChunk();
+          this.speakCurrentChunk(false);
         } else {
           this.finish();
         }
       }
     };
 
-    // Small timeout to allow synth.cancel() to settle in Chrome/Safari
-    setTimeout(() => {
-      if (this.status === "playing") {
-        synth.speak(utterance);
-      }
-    }, 20);
+    if (cancelFirst) {
+      // Minimal delay so synth.cancel() settles before queueing the new utterance
+      setTimeout(() => {
+        if (this.status === "playing") {
+          synth.speak(utterance);
+        }
+      }, 15);
+    } else if (this.status === "playing") {
+      synth.speak(utterance);
+    }
 
     this.syncSnapshot();
   }
@@ -660,6 +686,7 @@ class SpeechEngine {
   }
 
   public stop() {
+    this.onCompleteCallback = null;
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
       if (window.speechSynthesis.paused) {
@@ -676,6 +703,8 @@ class SpeechEngine {
   }
 
   private finish() {
+    const callback = this.onCompleteCallback;
+    this.onCompleteCallback = null;
     this.stopKeepAlive();
     this.activeUtterances.clear();
     this.status = "idle";
@@ -683,6 +712,7 @@ class SpeechEngine {
     this.currentChunks = [];
     this.currentChunkIndex = 0;
     this.syncSnapshot();
+    callback?.();
   }
 
   /**
@@ -733,7 +763,8 @@ export function useSpeech() {
   return {
     ...state,
     toggle: (text: string, id: string) => speechService.toggle(text, id),
-    start: (text: string, id: string) => speechService.start(text, id),
+    start: (text: string, id: string, onComplete?: () => void) =>
+      speechService.start(text, id, onComplete),
     pause: () => speechService.pause(),
     resume: () => speechService.resume(),
     stop: () => speechService.stop(),
