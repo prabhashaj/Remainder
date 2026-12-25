@@ -15,6 +15,7 @@ export default tseslint.config(
       "check-usage.ts",
       "test-*.ts",
       "api/**",
+      "video-studio/**",
     ],
   },
   {

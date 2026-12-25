@@ -6,6 +6,7 @@ import {
   Captions,
   CheckCircle2,
   ChevronRight,
+  Download,
   HelpCircle,
   Maximize2,
   MessageSquarePlus,
@@ -28,7 +29,11 @@ import {
 } from "@/components/reel-visuals";
 import { SpeechHighlightRegion } from "@/components/speech-highlight-region";
 import { Button } from "@/components/ui/button";
-import { generateLessonReel } from "@/lib/course-reel.functions";
+import {
+  fetchLessonVideoStatus,
+  generateLessonReel,
+  requestRenderedLessonVideo,
+} from "@/lib/course-reel.functions";
 import {
   estimateSceneDuration,
   normalizeLessonReel,
@@ -78,7 +83,10 @@ export function LessonReelPlayer({
 }) {
   const qc = useQueryClient();
   const runGenerateReel = useServerFn(generateLessonReel);
+  const runFetchVideoStatus = useServerFn(fetchLessonVideoStatus);
+  const runRequestRenderedVideo = useServerFn(requestRenderedLessonVideo);
   const speech = useSpeech();
+  const queuedItemRef = useRef<string | null>(null);
 
   const [sceneIndex, setSceneIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -165,6 +173,28 @@ export function LessonReelPlayer({
     retry: 0,
     queryFn: () => fetchWithTimeout(false),
   });
+
+  // Check for rendered 1920x1080 MP4 in Supabase Storage and poll while rendering
+  const renderedVideoQuery = useQuery({
+    queryKey: ["lesson-rendered-video", itemId],
+    enabled: hasLessonContent,
+    queryFn: () => runFetchVideoStatus({ data: { itemId } }),
+    refetchInterval: (query) => {
+      const st = query.state.data?.status;
+      return st === "queued" || st === "rendering" ? 5000 : false;
+    },
+  });
+
+  // Automatically queue a 1080p Remotion MP4 render job once when lesson content is available
+  useEffect(() => {
+    if (!hasLessonContent) return;
+    if (renderedVideoQuery.data?.status !== "none") return;
+    if (queuedItemRef.current === itemId) return;
+    queuedItemRef.current = itemId;
+    void runRequestRenderedVideo({ data: { itemId, force: false } }).then(() => {
+      void qc.invalidateQueries({ queryKey: ["lesson-rendered-video", itemId] });
+    });
+  }, [hasLessonContent, renderedVideoQuery.data?.status, itemId, runRequestRenderedVideo, qc]);
 
   const refreshMutation = useMutation({
     mutationFn: (opts: { force: boolean; autoStart?: boolean }) => fetchWithTimeout(opts.force),
@@ -417,6 +447,67 @@ export function LessonReelPlayer({
   };
 
   if (!hasLessonContent) return null;
+
+  const renderedVideo = renderedVideoQuery.data;
+
+  // Serve the full 1920x1080 rendered MP4 directly like YouTube when ready
+  if (renderedVideo?.status === "ready" && renderedVideo.videoUrl) {
+    return (
+      <section className="mt-7">
+        <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-white/10 bg-black shadow-[0_24px_60px_-20px_rgba(0,0,0,0.8)]">
+          <video
+            src={renderedVideo.videoUrl}
+            controls
+            playsInline
+            preload="metadata"
+            className="h-full w-full object-contain bg-black"
+          />
+        </div>
+        <div className="mt-3 flex items-start justify-between gap-3 px-1">
+          <div className="min-w-0">
+            <h2 className="font-display text-base sm:text-lg font-bold tracking-tight text-foreground truncate">
+              {renderedVideo.title || itemTitle}
+            </h2>
+            <p className="text-xs sm:text-sm text-muted-foreground">
+              1080p HD Video
+              {renderedVideo.durationSeconds
+                ? ` · ${formatTimecode(renderedVideo.durationSeconds)}`
+                : ""}
+            </p>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            <Button
+              asChild
+              variant="ghost"
+              size="icon-sm"
+              title="Download MP4"
+              aria-label="Download MP4"
+              className="rounded-xl text-muted-foreground hover:text-foreground"
+            >
+              <a href={renderedVideo.videoUrl} download>
+                <Download className="size-3.5" />
+              </a>
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => {
+                void runRequestRenderedVideo({ data: { itemId, force: true } }).then(() => {
+                  void qc.invalidateQueries({ queryKey: ["lesson-rendered-video", itemId] });
+                  toast.success("Re-queued 1080p video render.");
+                });
+              }}
+              title="Re-render 1080p video"
+              aria-label="Re-render 1080p video"
+              className="rounded-xl text-muted-foreground hover:text-foreground"
+            >
+              <RefreshCw className="size-3.5" />
+            </Button>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   // YouTube-style Preparing / Buffering Video Frame
   if (!reel) {
@@ -723,6 +814,11 @@ export function LessonReelPlayer({
           </h2>
           <p className="text-xs sm:text-sm text-muted-foreground line-clamp-1">
             {reel.subtitle} · {scenes.length} chapters
+            {renderedVideo?.status === "rendering"
+              ? " · Rendering 1080p MP4…"
+              : renderedVideo?.status === "queued"
+                ? " · 1080p MP4 queued"
+                : ""}
           </p>
         </div>
 

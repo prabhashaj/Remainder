@@ -37,3 +37,8 @@ dist-ssr
 # Supabase temporary files
 supabase/.temp/
 
+# Remotion rendered outputs & scratch assets
+video-studio/out/
+video-studio/tmp/
+
+

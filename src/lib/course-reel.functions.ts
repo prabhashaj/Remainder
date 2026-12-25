@@ -6,6 +6,14 @@ import { generateCourseReel } from "@/lib/agents/course-reel.server";
 import { getAiApiKey } from "@/lib/ai-gateway.server";
 import { checkRateLimit } from "@/lib/rate-limit.server";
 
+export type RenderedVideoStatus = {
+  status: "none" | "queued" | "rendering" | "ready" | "failed";
+  videoUrl?: string | null;
+  durationSeconds?: number | null;
+  title?: string | null;
+  errorMessage?: string | null;
+};
+
 export const generateLessonReel = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((data: unknown) =>
@@ -34,4 +42,112 @@ export const generateLessonReel = createServerFn({ method: "POST" })
       apiKey: key,
       supabase: context.supabase,
     });
+  });
+
+/** Check whether a 1920x1080 rendered MP4 exists or is currently rendering in background_jobs. */
+export const fetchLessonVideoStatus = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((data: unknown) => z.object({ itemId: z.string().min(1).max(100) }).parse(data))
+  .handler(async ({ data, context }): Promise<RenderedVideoStatus> => {
+    try {
+      const { data: row, error } = await context.supabase
+        .from("lesson_videos" as never)
+        .select("status, video_url, duration_seconds, title, error_message")
+        .eq("roadmap_item_id", data.itemId)
+        .maybeSingle();
+
+      if (!error && row) {
+        const r = row as {
+          status?: string;
+          video_url?: string | null;
+          duration_seconds?: number | null;
+          title?: string | null;
+          error_message?: string | null;
+        };
+        const validStatus =
+          r.status === "queued" ||
+          r.status === "rendering" ||
+          r.status === "ready" ||
+          r.status === "failed"
+            ? r.status
+            : "none";
+        return {
+          status: validStatus,
+          videoUrl: r.video_url ?? null,
+          durationSeconds: r.duration_seconds ?? null,
+          title: r.title ?? null,
+          errorMessage: r.error_message ?? null,
+        };
+      }
+    } catch {
+      // Table not migrated yet; gracefully report none
+    }
+    return { status: "none" };
+  });
+
+/** Queue a headless 1920x1080 Remotion MP4 render job for the background video worker. */
+export const requestRenderedLessonVideo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((data: unknown) =>
+    z.object({ itemId: z.string().min(1).max(100), force: z.boolean().optional() }).parse(data),
+  )
+  .handler(async ({ data, context }): Promise<RenderedVideoStatus> => {
+    try {
+      // Check existing video status first
+      if (!data.force) {
+        const { data: existing } = await context.supabase
+          .from("lesson_videos" as never)
+          .select("status, video_url, duration_seconds, title")
+          .eq("roadmap_item_id", data.itemId)
+          .maybeSingle();
+        if (existing) {
+          const ex = existing as {
+            status?: string;
+            video_url?: string | null;
+            duration_seconds?: number | null;
+            title?: string | null;
+          };
+          if (ex.status === "ready" || ex.status === "queued" || ex.status === "rendering") {
+            return {
+              status: ex.status,
+              videoUrl: ex.video_url ?? null,
+              durationSeconds: ex.duration_seconds ?? null,
+              title: ex.title ?? null,
+            };
+          }
+        }
+      }
+
+      // Deduplicate pending job
+      const { data: pendingJob } = await context.supabase
+        .from("background_jobs")
+        .select("id")
+        .eq("job_type", "render_lesson_video")
+        .eq("resource_id", data.itemId)
+        .in("status", ["pending", "running"])
+        .maybeSingle();
+
+      if (!pendingJob) {
+        await context.supabase.from("background_jobs").insert({
+          user_id: context.userId,
+          job_type: "render_lesson_video",
+          resource_id: data.itemId,
+          status: "pending",
+        });
+      }
+
+      await context.supabase.from("lesson_videos" as never).upsert(
+        {
+          roadmap_item_id: data.itemId,
+          user_id: context.userId,
+          status: "queued",
+          updated_at: new Date().toISOString(),
+        } as never,
+        { onConflict: "roadmap_item_id" },
+      );
+
+      return { status: "queued" };
+    } catch {
+      return { status: "none" };
+    }
   });

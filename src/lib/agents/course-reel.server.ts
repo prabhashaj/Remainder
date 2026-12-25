@@ -120,6 +120,14 @@ function isSafeVisualUrl(url: string): boolean {
     lower.includes("logo") ||
     lower.includes("sprite") ||
     lower.includes("placeholder") ||
+    lower.includes("dreamstime") ||
+    lower.includes("shutterstock") ||
+    lower.includes("istockphoto") ||
+    lower.includes("gettyimages") ||
+    lower.includes("alamy") ||
+    lower.includes("123rf") ||
+    lower.includes("depositphotos") ||
+    lower.includes("vecteezy") ||
     lower.endsWith(".svg")
   ) {
     return false;

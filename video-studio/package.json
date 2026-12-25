@@ -1,0 +1,38 @@
+{
+  "name": "remispace-video-studio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "bun run src/cli-render.ts",
+    "worker": "bun run src/worker.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ai-sdk/google": "4.0.6",
+    "@ai-sdk/groq": "4.0.20",
+    "@ai-sdk/mistral": "4.0.20",
+    "@ai-sdk/openai-compatible": "^3.0.25",
+    "@react-three/fiber": "^9.8.2",
+    "@remotion/bundler": "4.0.551",
+    "@remotion/captions": "4.0.551",
+    "@remotion/cli": "4.0.551",
+    "@remotion/renderer": "4.0.551",
+    "@remotion/three": "4.0.551",
+    "@supabase/supabase-js": "^2.112.1",
+    "ai": "^7.0.52",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "remotion": "4.0.551",
+    "three": "^0.174.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.16.5",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/three": "^0.174.0",
+    "typescript": "^5.8.3"
+  }
+}

@@ -1,6 +1,6 @@
 ---
 name: course-video-reel
-description: Directs code-rendered interactive course videos from a written lesson using Remotion motion principles, DeepLearning.AI-style instructor pacing, realistic visual media/objects, and embedded checkpoints.
+description: Directs code-rendered interactive course video reels from a written lesson using Remotion motion principles, DeepLearning.AI-style instructor pacing, realistic visual media/objects, and embedded checkpoints.
 ---
 
 # Course Video Director (`SKILL.md`)
@@ -29,13 +29,12 @@ Never create static text slides. Every episode must flow visually:
 ## 2. Realistic Media & Object Direction
 
 Every scene MUST specify:
-- **`visualQuery`**: A concrete 2–4 word image search phrase depicting a **real physical object, hardware, environment, diagram, or scenario** related to that scene (e.g., `"server rack data center"`, `"binary tree structure diagram"`, `"silicon microchip closeup"`, `"neural network signal visualization"`). Never write abstract fluff like `"success mindset"`.
-- **`sceneObject`**: Choose the best fitting realistic 3D prop from:
-  `"database" | "server" | "neural" | "tree" | "code" | "network" | "scale" | "science" | "document" | "rocket"`.
+- **`visualQuery`**: A concrete 2–4 word image search phrase depicting a **real physical object, hardware, environment, diagram, or scenario** related to that scene.
+- **`sceneObject`**: Choose from `"database" | "server" | "neural" | "tree" | "code" | "network" | "scale" | "science" | "document" | "rocket"`.
 
 ## 3. Strict Visual Economy & Spoken Script Rules
 
 - **Headlines**: 3–6 words max.
 - **Body / step captions**: <= 15 words max.
 - **`keyTakeaway`**: 1 crisp subtitle sentence (<= 16 words).
-- **`narration`**: Warm, natural instructor voiceover (30–65 words per scene). Refer visually to what is appearing on screen (*"Notice how writes hit the fast memory log first..."*) and NEVER read markdown syntax aloud.
+- **`narration`**: Warm, natural instructor voiceover (30–65 words per scene). Refer visually to what is appearing on screen and NEVER read markdown syntax aloud.

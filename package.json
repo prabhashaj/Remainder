@@ -10,7 +10,10 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "test": "bun test"
+    "test": "bun test",
+    "video:studio": "npm --prefix video-studio run studio",
+    "video:render": "npm --prefix video-studio run render --",
+    "video:worker": "npm --prefix video-studio run worker"
   },
   "dependencies": {
     "@ai-sdk/google": "4.0.6",
