@@ -1,10 +1,13 @@
 import { generateText } from "ai";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { searchArxivServer } from "@/lib/academic-tools.server";
 import { createAiGatewayProvider, getAiModelName } from "@/lib/ai-gateway.server";
 import { createLRUCache } from "@/lib/cache.server";
 import {
+  VERIFIED_RESEARCH_DOMAINS,
   curateExploreResources,
+  isVerifiedExploreUrl,
   mapRoadmapResourceToExplore,
   type ExploreResource,
 } from "@/lib/explore-resources";
@@ -25,6 +28,55 @@ const exploreL1 = createLRUCache<ExploreResource[]>({
 function cleanTopicLabel(t: string | null | undefined): string {
   if (!t) return "";
   return t.replace(/^(Phase|Part|Section|Chapter|\d+\.)\s*\d*:?\s*/i, "").trim();
+}
+
+function filterRelevantArxivPapers(
+  papers: Array<{ title: string; arxivUrl: string; summary: string }>,
+  topicTitle: string,
+): Array<{ title: string; url: string; domain: string; content: string }> {
+  const stopWords = new Set(["the", "and", "for", "with", "into", "from", "using", "how", "what"]);
+  const keyTerms = topicTitle
+    .toLowerCase()
+    .replace(/[^\w\s-]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !stopWords.has(w));
+
+  return papers
+    .filter((p) => {
+      if (keyTerms.length === 0) return true;
+      const haystack = `${p.title} ${p.summary}`.toLowerCase();
+      return keyTerms.some((term) => haystack.includes(term));
+    })
+    .map((p) => ({
+      title: p.title,
+      url: p.arxivUrl,
+      domain: "arxiv.org",
+      content: p.summary,
+    }));
+}
+
+async function fetchVerifiedSourcesForTopic(
+  topicTitle: string,
+  subject: string,
+): Promise<ExploreResource[]> {
+  const cleanSubtopic = cleanTopicLabel(topicTitle);
+  const cleanSubject = cleanTopicLabel(subject);
+  const focused = [cleanSubtopic, cleanSubject].filter(Boolean).join(" ").trim();
+
+  const [arxivPapers, authoritativeWeb] = await Promise.all([
+    Promise.race([
+      searchArxivServer(cleanSubtopic, { maxResults: 4 }).catch(() => []),
+      new Promise<[]>((resolve) => setTimeout(() => resolve([]), 3200)),
+    ]),
+    tavilySearch(`${focused} research paper OR official documentation OR guide`, {
+      maxResults: 6,
+      depth: "basic",
+      includeDomains: [...VERIFIED_RESEARCH_DOMAINS],
+    }).catch(() => ({ results: [], images: [], answer: null })),
+  ]);
+
+  const relevantPapers = filterRelevantArxivPapers(arxivPapers, cleanSubtopic);
+  return curateExploreResources([...relevantPapers, ...authoritativeWeb.results], 3);
 }
 
 async function persistExploreResources(
@@ -177,7 +229,7 @@ export async function writeLesson(params: {
         .eq("id", itemId);
 
       // Seed curated reading resources from cache if this item doesn't have any yet
-      const exploreKey = `${normalizeSlug(subject)}:${normalizeSlug(item.title)}`;
+      const exploreKey = `verified:${normalizeSlug(subject)}:${normalizeSlug(item.title)}`;
       const cachedExplore = exploreL1.get(exploreKey);
       if (cachedExplore && cachedExplore.length > 0) {
         const { count } = await supabase
@@ -245,23 +297,33 @@ export async function writeLesson(params: {
   // Track the focused query for relevance ranking later
   const fullContextQuery = focusedQuery;
 
-  const [research, imageSearch, directYtVideos, tavilyVideoSearch] = await Promise.all([
-    tavilySearch(researchQuery, {
-      maxResults: 6,
-      includeImages: true,
-      depth: "basic",
-    }),
-    tavilySearch(imageQuery, {
-      maxResults: 6,
-      includeImages: true,
-      depth: "basic",
-    }),
-    searchYouTubeDirect(ytSearchQuery, 6),
-    tavilySearch(`${cleanSubtopic} in ${cleanRoadmap} site:youtube.com`, {
-      maxResults: 6,
-      depth: "basic",
-    }),
-  ]);
+  const [research, imageSearch, directYtVideos, tavilyVideoSearch, arxivPapers, verifiedWeb] =
+    await Promise.all([
+      tavilySearch(researchQuery, {
+        maxResults: 6,
+        includeImages: true,
+        depth: "basic",
+      }),
+      tavilySearch(imageQuery, {
+        maxResults: 6,
+        includeImages: true,
+        depth: "basic",
+      }),
+      searchYouTubeDirect(ytSearchQuery, 6),
+      tavilySearch(`${cleanSubtopic} in ${cleanRoadmap} site:youtube.com`, {
+        maxResults: 6,
+        depth: "basic",
+      }),
+      Promise.race([
+        searchArxivServer(cleanSubtopic, { maxResults: 3 }).catch(() => []),
+        new Promise<[]>((resolve) => setTimeout(() => resolve([]), 3200)),
+      ]),
+      tavilySearch(`${cleanSubtopic} ${cleanRoadmap} documentation OR paper`, {
+        maxResults: 5,
+        depth: "basic",
+        includeDomains: [...VERIFIED_RESEARCH_DOMAINS],
+      }).catch(() => ({ results: [], images: [], answer: null })),
+    ]);
 
   const researchBlock = research.results.length
     ? research.results.map((r, i) => `[${i + 1}] ${r.title} (${r.url})\n${r.content}`).join("\n\n")
@@ -382,8 +444,12 @@ Write the lesson now.`,
     videos,
   ).catch(() => {});
 
-  const exploreResources = curateExploreResources(research.results, 6);
-  const exploreKey = `${normalizeSlug(subject)}:${normalizeSlug(item.title)}`;
+  const relevantPapers = filterRelevantArxivPapers(arxivPapers, cleanSubtopic);
+  const exploreResources = curateExploreResources(
+    [...relevantPapers, ...verifiedWeb.results, ...research.results],
+    3,
+  );
+  const exploreKey = `verified:${normalizeSlug(subject)}:${normalizeSlug(item.title)}`;
   if (exploreResources.length > 0) {
     exploreL1.set(exploreKey, exploreResources);
   }
@@ -395,7 +461,7 @@ Write the lesson now.`,
       roadmapId: item.roadmap_id,
       roadmapItemId: item.id,
       resources: exploreResources,
-      replaceExisting: params.force ?? false,
+      replaceExisting: true,
     }),
     videos.length > 0
       ? supabase.from("roadmap_resources").insert(
@@ -435,7 +501,13 @@ export async function getOrCurateItemExploreResources(params: {
       .order("created_at", { ascending: true });
 
     if (existing && existing.length > 0) {
-      return existing.map(mapRoadmapResourceToExplore);
+      const verifiedExisting = existing
+        .filter((r) => isVerifiedExploreUrl(r.url))
+        .map(mapRoadmapResourceToExplore)
+        .slice(0, 3);
+      if (verifiedExisting.length >= 2) {
+        return verifiedExisting;
+      }
     }
   }
 
@@ -446,38 +518,31 @@ export async function getOrCurateItemExploreResources(params: {
     .maybeSingle();
   if (!item) return [];
 
-  const [{ data: roadmap }, { data: parent }] = await Promise.all([
-    supabase.from("roadmaps").select("topic").eq("id", item.roadmap_id).maybeSingle(),
-    item.parent_id
-      ? supabase.from("roadmap_items").select("title").eq("id", item.parent_id).maybeSingle()
-      : Promise.resolve({ data: null as { title: string } | null }),
-  ]);
+  const { data: roadmap } = await supabase
+    .from("roadmaps")
+    .select("topic")
+    .eq("id", item.roadmap_id)
+    .maybeSingle();
 
   const subject = roadmap?.topic ?? "";
-  const cacheKey = `${normalizeSlug(subject)}:${normalizeSlug(item.title)}`;
+  const cacheKey = `verified:${normalizeSlug(subject)}:${normalizeSlug(item.title)}`;
 
   if (!forceRefresh) {
     const cached = exploreL1.get(cacheKey);
-    if (cached && cached.length > 0) {
+    const verifiedCached = (cached ?? []).filter((r) => isVerifiedExploreUrl(r.url)).slice(0, 3);
+    if (verifiedCached.length >= 2) {
       void persistExploreResources(supabase, {
         userId,
         roadmapId: item.roadmap_id,
         roadmapItemId: item.id,
-        resources: cached,
+        resources: verifiedCached,
+        replaceExisting: true,
       });
-      return cached;
+      return verifiedCached;
     }
   }
 
-  const queryParts = [
-    cleanTopicLabel(item.title),
-    cleanTopicLabel(parent?.title),
-    cleanTopicLabel(subject),
-  ].filter(Boolean);
-  const query = `${queryParts.slice(0, 2).join(" ")} documentation guide deep dive`.trim();
-
-  const search = await tavilySearch(query, { maxResults: 8, depth: "basic" });
-  const curated = curateExploreResources(search.results, 6);
+  const curated = await fetchVerifiedSourcesForTopic(item.title, subject);
   if (curated.length > 0) {
     exploreL1.set(cacheKey, curated);
     await persistExploreResources(supabase, {
@@ -485,7 +550,7 @@ export async function getOrCurateItemExploreResources(params: {
       roadmapId: item.roadmap_id,
       roadmapItemId: item.id,
       resources: curated,
-      replaceExisting: forceRefresh,
+      replaceExisting: true,
     });
   }
   return curated;

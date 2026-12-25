@@ -84,9 +84,9 @@ export function getResearchTools(
               depth: searchDepth,
               ...(time_range ? { timeRange: time_range } : {}),
             });
-            const formattedSources = res.results.map(
-              (r, i) => `${i + 1}. [**${r.title}**](${r.url}) — *${r.domain}*`,
-            );
+            const formattedSources = res.results
+              .slice(0, 3)
+              .map((r, i) => `${i + 1}. [**${r.title}**](${r.url}) — *${r.domain}*`);
 
             return {
               answer: res.answer,
@@ -100,7 +100,7 @@ export function getResearchTools(
               })),
               sources_markdown: formattedSources.join("\n"),
               citation_instruction:
-                "Include inline citations [1], [2] or [Domain](URL) after claims, and ALWAYS append a '### Sources' section listing every referenced source at the end of your message.",
+                "Include inline citations [1], [2] after key claims, and append a concise '### Sources' section listing only the 2-3 highest-authority verified sources (papers, official docs, or top articles).",
               error: res.error ?? null,
             };
           },
@@ -166,10 +166,12 @@ export function getResearchTools(
               category,
               maxResults: 6,
             });
-            const formattedSources = papers.map(
-              (p, i) =>
-                `${i + 1}. [**${p.title}**](${p.arxivUrl}) (${p.published || "N/A"}) — *${p.authors.slice(0, 2).join(", ")}${p.authors.length > 2 ? " et al." : ""}*`,
-            );
+            const formattedSources = papers
+              .slice(0, 3)
+              .map(
+                (p, i) =>
+                  `${i + 1}. [**${p.title}**](${p.arxivUrl}) (${p.published || "N/A"}) — *${p.authors.slice(0, 2).join(", ")}${p.authors.length > 2 ? " et al." : ""}*`,
+              );
 
             return {
               papers: papers.map((p) => ({
@@ -208,10 +210,12 @@ export function getResearchTools(
               yearMin,
               maxResults: 6,
             });
-            const formattedSources = papers.map(
-              (p, i) =>
-                `${i + 1}. [**${p.title}**](${p.url}) (${p.year ?? "N/A"}) — *${p.authors.slice(0, 2).join(", ")}${p.authors.length > 2 ? " et al." : ""}* (Citations: ${p.citationCount ?? 0})`,
-            );
+            const formattedSources = papers
+              .slice(0, 3)
+              .map(
+                (p, i) =>
+                  `${i + 1}. [**${p.title}**](${p.url}) (${p.year ?? "N/A"}) — *${p.authors.slice(0, 2).join(", ")}${p.authors.length > 2 ? " et al." : ""}* (Citations: ${p.citationCount ?? 0})`,
+              );
 
             return {
               papers: papers.map((p) => ({

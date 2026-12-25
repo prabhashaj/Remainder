@@ -15,7 +15,12 @@ import {
   extractReelJson,
   normalizeStudioVideoProps,
 } from "../src/lib/course-reel-schema";
-import { classifyExploreKind, cleanResourceTitle, curateExploreResources } from "../src/lib/explore-resources";
+import {
+  classifyExploreKind,
+  cleanResourceTitle,
+  curateExploreResources,
+  isVerifiedExploreUrl,
+} from "../src/lib/explore-resources";
 import {
   findChunkTokenSpan,
   resolveWordDomIndex,
@@ -221,18 +226,27 @@ describe("explore-resources curation", () => {
     expect(classifyExploreKind("https://www.youtube.com/watch?v=12345", "Video")).toBe("video");
   });
 
-  test("curateExploreResources deduplicates URLs, filters videos, and caps per domain", () => {
+  test("curateExploreResources deduplicates URLs, filters noisy blogs, caps at 3 verified sources, and prioritizes papers", () => {
+    expect(isVerifiedExploreUrl("https://arxiv.org/abs/2305.10601")).toBe(true);
+    expect(isVerifiedExploreUrl("https://lilianweng.github.io/posts/2023-06-23-agent/")).toBe(true);
+    expect(isVerifiedExploreUrl("https://klu.ai/glossary/tree-of-thought")).toBe(false);
+    expect(isVerifiedExploreUrl("https://medium.com/@user/post")).toBe(false);
+
     const curated = curateExploreResources([
       { title: "Vid", url: "https://www.youtube.com/watch?v=abc", content: "Video" },
+      { title: "SEO Blog", url: "https://klu.ai/glossary/tree-of-thought", content: "Glossary" },
+      { title: "Random Notes", url: "https://notes.randomuser.dev/tot", content: "Personal note" },
       { title: "Docs 1", url: "https://docs.python.org/3/a", content: "First doc" },
       { title: "Docs 1 Dup", url: "https://docs.python.org/3/a/", content: "Duplicate trail slash" },
-      { title: "Docs 2", url: "https://docs.python.org/3/b", content: "Second doc" },
-      { title: "Docs 3", url: "https://docs.python.org/3/c", content: "Third from same domain" },
-      { title: "Paper", url: "https://arxiv.org/abs/2301.00001", content: "Research paper summary" },
+      { title: "Docs 2", url: "https://docs.python.org/3/b", content: "Same domain skipped" },
+      { title: "Agent Survey", url: "https://lilianweng.github.io/posts/2023-06-23-agent/", content: "Authoritative overview" },
+      { title: "Martinfowler", url: "https://martinfowler.com/articles/patterns.html", content: "Architecture" },
+      { title: "Tree of Thoughts Paper", url: "https://arxiv.org/abs/2305.10601", content: "Yao et al." },
     ]);
 
-    expect(curated.map((r) => r.title)).toEqual(["Docs 1", "Docs 2", "Paper"]);
-    expect(curated[2]?.kind).toBe("paper");
+    expect(curated.length).toBe(3);
+    expect(curated.map((r) => r.title)).toEqual(["Tree of Thoughts Paper", "Docs 1", "Agent Survey"]);
+    expect(curated[0]?.kind).toBe("paper");
   });
 
   test("cleanResourceTitle strips emojis, markdown headings, and expands bare brand titles", () => {

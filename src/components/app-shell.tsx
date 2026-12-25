@@ -3,7 +3,6 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   BookOpen,
   ChevronRight,
-  ChevronsUpDown,
   Compass,
   FileText,
   Folder,
@@ -12,10 +11,9 @@ import {
   ListChecks,
   LogOut,
   MessageCircle,
+  MessagesSquare,
   Moon,
-  MoreHorizontal,
   Notebook,
-  Pencil,
   Plus,
   Search,
   Settings,
@@ -92,7 +90,6 @@ import {
   fetchSubscription,
   fetchTasks,
   fetchThreads,
-  renameThread,
   type Page,
 } from "@/lib/db";
 
@@ -294,10 +291,7 @@ function WorkspaceSidebar() {
   const queryClient = useQueryClient();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { isMobile, setOpenMobile } = useSidebar();
-  const { user } = useSession();
-  const { isDark, toggleTheme } = useTheme();
   const { data: pages = [] } = useQuery({ queryKey: ["pages"], queryFn: fetchPages });
-  const { data: profile } = useQuery({ queryKey: ["profile"], queryFn: fetchProfile });
 
   const childrenByParent = useMemo(() => {
     const map = new Map<string | null, Page[]>();
@@ -315,11 +309,7 @@ function WorkspaceSidebar() {
   const handleMobileNav = (e: React.MouseEvent) => {
     if (!isMobile) return;
     const target = e.target as HTMLElement;
-    if (
-      target.closest(
-        "a, button:not([aria-label='Expand']):not([aria-label='Collapse']):not([aria-label='Conversation options'])",
-      )
-    ) {
+    if (target.closest("a, button:not([aria-label='Expand']):not([aria-label='Collapse'])")) {
       setOpenMobile(false);
     }
   };
@@ -331,28 +321,6 @@ function WorkspaceSidebar() {
     navigate({ to: "/page/$pageId", params: { pageId: page.id } });
   }
 
-  async function startNewChat() {
-    const thread = await createThread();
-    const { data } = await supabase.auth.getSession();
-    const userId = data.session?.user?.id;
-    setStoredActiveThreadId(userId, thread.id);
-    await queryClient.invalidateQueries({ queryKey: ["threads"] });
-    if (isMobile) setOpenMobile(false);
-    navigate({
-      to: "/conversation/$threadId",
-      params: { threadId: thread.id },
-      search: {},
-    });
-  }
-
-  async function signOut() {
-    await queryClient.cancelQueries();
-    queryClient.clear();
-    await supabase.auth.signOut();
-    toast.success("Signed out — see you soon.");
-    navigate({ to: "/auth", search: { mode: "signin" }, replace: true });
-  }
-
   const { data: subscription } = useQuery({
     queryKey: ["subscription"],
     queryFn: fetchSubscription,
@@ -360,16 +328,13 @@ function WorkspaceSidebar() {
   });
   const isPremium = isSubscriptionPremium(subscription);
 
-  const displayName = profile?.display_name || user?.email?.split("@")[0] || "Learner";
-  const initials = displayName.slice(0, 2).toUpperCase();
-
   return (
-    <Sidebar collapsible="icon" className="border-border/60 bg-sidebar/95">
-      <SidebarHeader className="gap-2.5 px-3 pt-3 pb-1" onClick={handleMobileNav}>
-        <div className="flex items-center justify-between gap-2 px-0.5">
+    <Sidebar collapsible="icon" className="border-border/70">
+      <SidebarHeader onClick={handleMobileNav}>
+        <div className="flex items-center gap-2 px-1 py-1.5">
           <Link to="/dashboard" className="flex items-center gap-2 hover:opacity-90 transition-opacity">
             <div className="hidden group-data-[collapsible=icon]:block">
-              <img src={remiLogo} alt="Remi" width={28} height={28} className="size-7 shrink-0 object-contain" />
+              <img src={remiLogo} alt="Remi" width={32} height={32} className="size-8 shrink-0 object-contain" />
             </div>
             <div className="flex items-center gap-2 group-data-[collapsible=icon]:hidden">
               <RemispaceBrand size="md" />
@@ -377,52 +342,35 @@ function WorkspaceSidebar() {
           </Link>
           <div className="group-data-[collapsible=icon]:hidden">
             {isPremium ? (
-              <span className="rounded-md bg-primary/15 border border-primary/25 px-1.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-primary">
+              <span className="rounded bg-primary px-1.5 py-0.5 text-[12.5px] font-bold uppercase tracking-wider text-primary-foreground shadow-sm">
                 Pro
               </span>
             ) : (
               <Link
                 to="/pricing"
-                className="rounded-md border border-primary/30 bg-primary/10 px-1.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-primary hover:bg-primary/20 transition-colors"
+                className="rounded border border-primary/30 bg-primary/10 px-1.5 py-0.5 text-[12.5px] font-bold uppercase tracking-wider text-primary shadow-sm hover:bg-primary/20 transition-colors"
               >
                 Upgrade
               </Link>
             )}
           </div>
         </div>
-
-        {/* Claude-style prominent New Chat trigger */}
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              onClick={() => void startNewChat()}
-              tooltip="New chat"
-              className="press h-9 rounded-xl border border-primary/25 bg-primary/10 px-3 text-[13.5px] font-semibold text-primary hover:bg-primary/18 hover:text-primary [&>svg]:size-4"
-            >
-              <Plus className="size-4 shrink-0" />
-              <span className="group-data-[collapsible=icon]:hidden">New chat</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
       </SidebarHeader>
 
-      <SidebarContent className="gap-1 px-1.5 py-2" onClick={handleMobileNav}>
-        <SidebarGroup className="py-1">
-          <SidebarGroupLabel className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">
-            Workspace
-          </SidebarGroupLabel>
+      <SidebarContent onClick={handleMobileNav}>
+        <SidebarGroup>
           <SidebarGroupContent>
-            <SidebarMenu className="gap-0.5">
+            <SidebarMenu>
               {navItems.map((item) => (
                 <SidebarMenuItem key={item.to}>
                   <SidebarMenuButton
                     asChild
                     isActive={pathname === item.to}
                     tooltip={item.title}
-                    className="h-8.5 rounded-lg px-2.5 text-[13.5px] font-medium text-muted-foreground hover:text-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:text-foreground data-[active=true]:font-semibold [&>svg]:size-4"
+                    className="h-10 rounded-xl text-[18.75px] [&>svg]:size-5"
                   >
                     <Link to={item.to}>
-                      <item.icon className="size-4 shrink-0" />
+                      <item.icon className="size-5" />
                       <span>{item.title}</span>
                     </Link>
                   </SidebarMenuButton>
@@ -435,22 +383,19 @@ function WorkspaceSidebar() {
         <ConversationsGroup />
 
         {favorites.length > 0 && (
-          <SidebarGroup className="py-1">
-            <SidebarGroupLabel className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">
-              Favorites
-            </SidebarGroupLabel>
+          <SidebarGroup>
+            <SidebarGroupLabel className="text-[16.25px]">Favorites</SidebarGroupLabel>
             <SidebarGroupContent>
-              <SidebarMenu className="gap-0.5">
+              <SidebarMenu>
                 {favorites.map((page) => (
                   <SidebarMenuItem key={page.id}>
                     <SidebarMenuButton
                       asChild
-                      isActive={pathname === `/page/${page.id}`}
                       tooltip={page.title}
-                      className="h-8 rounded-lg px-2.5 text-[13.5px] text-muted-foreground hover:text-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:text-foreground [&>svg]:size-3.5"
+                      className="h-10 rounded-xl text-[18.75px] [&>svg]:size-5"
                     >
                       <Link to="/page/$pageId" params={{ pageId: page.id }}>
-                        <Star className="size-3.5 shrink-0 text-primary" />
+                        <Star className="size-4.5 text-primary" />
                         <span className="truncate">{page.title}</span>
                       </Link>
                     </SidebarMenuButton>
@@ -461,15 +406,13 @@ function WorkspaceSidebar() {
           </SidebarGroup>
         )}
 
-        <SidebarGroup className="py-1">
-          <SidebarGroupLabel className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">
-            Notebooks
-          </SidebarGroupLabel>
+        <SidebarGroup>
+          <SidebarGroupLabel className="text-[16.25px]">Notebooks</SidebarGroupLabel>
           <SidebarGroupAction title="New page" onClick={() => void addPage(null)}>
-            <Plus className="size-3.5" />
+            <Plus className="size-4" />
           </SidebarGroupAction>
           <SidebarGroupContent>
-            <SidebarMenu className="gap-0.5">
+            <SidebarMenu>
               {roots.map((page) => (
                 <PageTreeItem
                   key={page.id}
@@ -480,8 +423,8 @@ function WorkspaceSidebar() {
                 />
               ))}
               {roots.length === 0 && (
-                <p className="px-2.5 py-1 text-xs text-muted-foreground/75 group-data-[collapsible=icon]:hidden">
-                  No pages yet
+                <p className="px-2 py-1.5 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
+                  No pages yet — start one.
                 </p>
               )}
             </SidebarMenu>
@@ -489,66 +432,19 @@ function WorkspaceSidebar() {
         </SidebarGroup>
       </SidebarContent>
 
-      <SidebarFooter className="border-t border-border/50 p-2" onClick={handleMobileNav}>
+      <SidebarFooter onClick={handleMobileNav}>
         <SidebarMenu>
           <SidebarMenuItem>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <SidebarMenuButton
-                  tooltip={displayName}
-                  className="h-11 rounded-xl px-2 hover:bg-sidebar-accent/80 data-[state=open]:bg-sidebar-accent"
-                >
-                  <Avatar className="size-7 shrink-0">
-                    <AvatarFallback className="bg-primary/15 text-[11px] font-semibold text-primary">
-                      {initials}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="flex min-w-0 flex-1 flex-col text-left leading-tight group-data-[collapsible=icon]:hidden">
-                    <span className="truncate text-[13px] font-semibold text-foreground">
-                      {displayName}
-                    </span>
-                    <span className="text-[11px] text-muted-foreground">
-                      {isPremium ? "Pro workspace" : "Free plan"}
-                    </span>
-                  </div>
-                  <ChevronsUpDown className="ml-auto size-3.5 shrink-0 text-muted-foreground group-data-[collapsible=icon]:hidden" />
-                </SidebarMenuButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent side="top" align="start" className="w-56 rounded-2xl">
-                <DropdownMenuLabel className="truncate text-xs font-normal text-muted-foreground">
-                  {user?.email ?? displayName}
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem asChild className="rounded-xl">
-                  <Link to="/settings">
-                    <Settings className="size-4" /> Settings & themes
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild className="rounded-xl">
-                  <Link to="/activity">
-                    <Activity className="size-4" /> My Activity
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={toggleTheme} className="rounded-xl">
-                  {isDark ? <Sun className="size-4 text-primary" /> : <Moon className="size-4" />}
-                  {isDark ? "Switch to Butter light" : "Switch to Obsidian gold"}
-                </DropdownMenuItem>
-                {!isPremium && (
-                  <DropdownMenuItem asChild className="rounded-xl text-primary font-medium">
-                    <Link to="/pricing">
-                      <Sparkles className="size-4" /> Upgrade to Pro
-                    </Link>
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={() => void signOut()}
-                  className="rounded-xl text-destructive focus:text-destructive"
-                >
-                  <LogOut className="size-4" /> Sign out
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <SidebarMenuButton
+              asChild
+              tooltip="Settings"
+              className="h-10 rounded-xl text-[18.75px] [&>svg]:size-5"
+            >
+              <Link to="/settings">
+                <Settings className="size-5" />
+                <span>Settings</span>
+              </Link>
+            </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>
@@ -583,26 +479,26 @@ function PageTreeItem({
               className="mr-0.5 rounded-md p-0.5 text-muted-foreground hover:bg-sidebar-accent group-data-[collapsible=icon]:hidden"
             >
               <ChevronRight
-                className={`size-3 transition-transform ${open ? "rotate-90" : ""}`}
+                className={`size-3.5 transition-transform ${open ? "rotate-90" : ""}`}
               />
             </button>
           ) : (
-            <span className="mr-0.5 w-[16px] group-data-[collapsible=icon]:hidden" />
+            <span className="mr-0.5 w-[18px] group-data-[collapsible=icon]:hidden" />
           )}
           <SidebarMenuButton
             asChild
             isActive={active}
             tooltip={page.title}
-            className="h-8 rounded-lg text-[13.5px] text-muted-foreground hover:text-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:text-foreground [&>svg]:size-3.5"
+            className="h-10 rounded-xl text-[18.75px] [&>svg]:size-5"
             style={{ paddingLeft: depth ? 8 + depth * 8 : undefined }}
           >
             <Link to="/page/$pageId" params={{ pageId: page.id }}>
               {children.length > 0 ? (
-                <Folder className="size-3.5 shrink-0 text-muted-foreground" />
+                <Folder className="size-4 shrink-0 text-muted-foreground" />
               ) : page.icon && page.icon !== "📄" && page.icon !== "📁" ? (
-                <span className="text-xs leading-none">{page.icon}</span>
+                <span className="text-sm leading-none">{page.icon}</span>
               ) : (
-                <FileText className="size-3.5 shrink-0 text-muted-foreground" />
+                <FileText className="size-4 shrink-0 text-muted-foreground" />
               )}
               <span className="truncate">{page.title}</span>
             </Link>
@@ -946,23 +842,19 @@ function ConversationsGroup() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const [showAll, setShowAll] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [draftTitle, setDraftTitle] = useState("");
+  const isConversationActive = pathname.startsWith("/conversation");
+  const [open, setOpen] = useState(true);
+
+  useEffect(() => {
+    if (isConversationActive) {
+      setOpen(true);
+    }
+  }, [isConversationActive]);
 
   const { data: threads = [] } = useQuery({
     queryKey: ["threads"],
     queryFn: fetchThreads,
     staleTime: 30000,
-  });
-
-  const renameThreadMutation = useMutation({
-    mutationFn: ({ id, title }: { id: string; title: string }) => renameThread(id, title),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["threads"] });
-      setEditingId(null);
-    },
-    onError: (e: Error) => toast.error(e.message),
   });
 
   const deleteThreadMutation = useMutation({
@@ -984,117 +876,92 @@ function ConversationsGroup() {
     },
   });
 
-  const visibleThreads = showAll ? threads : threads.slice(0, 8);
+  const { isMobile, setOpenMobile } = useSidebar();
+
+  async function startNew() {
+    const thread = await createThread();
+    const { data } = await supabase.auth.getSession();
+    const userId = data.session?.user?.id;
+    setStoredActiveThreadId(userId, thread.id);
+    await queryClient.invalidateQueries({ queryKey: ["threads"] });
+    if (isMobile) setOpenMobile(false);
+    navigate({
+      to: "/conversation/$threadId",
+      params: { threadId: thread.id },
+      search: {},
+    });
+  }
 
   return (
-    <SidebarGroup className="py-1 group-data-[collapsible=icon]:hidden">
-      <div className="flex items-center justify-between px-2.5 pb-1">
-        <SidebarGroupLabel className="h-auto p-0 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">
-          Recents
-        </SidebarGroupLabel>
-        {threads.length > 8 && (
-          <button
-            type="button"
-            onClick={() => setShowAll((v) => !v)}
-            className="text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors"
-          >
-            {showAll ? "Less" : "All"}
-          </button>
-        )}
-      </div>
-
+    <SidebarGroup>
       <SidebarGroupContent>
-        <SidebarMenu className="gap-0.5">
-          {visibleThreads.map((thread) => {
-            const isActive = pathname === `/conversation/${thread.id}`;
-            const isEditing = editingId === thread.id;
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              tooltip="Conversations"
+              isActive={pathname.startsWith("/conversation")}
+              onClick={() => setOpen((v) => !v)}
+              className="h-10 rounded-xl text-[18.75px] [&>svg]:size-5"
+            >
+              <MessagesSquare className="size-5" />
+              <span>Conversations</span>
+              <ChevronRight
+                className={`ml-auto size-4 transition-transform group-data-[collapsible=icon]:hidden ${
+                  open ? "rotate-90" : ""
+                }`}
+              />
+            </SidebarMenuButton>
+          </SidebarMenuItem>
 
-            if (isEditing) {
-              return (
-                <SidebarMenuItem key={thread.id} className="px-1">
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const clean = draftTitle.trim();
-                      if (!clean) {
-                        setEditingId(null);
-                        return;
-                      }
-                      renameThreadMutation.mutate({ id: thread.id, title: clean });
-                    }}
-                  >
-                    <input
-                      autoFocus
-                      value={draftTitle}
-                      onChange={(e) => setDraftTitle(e.target.value)}
-                      onBlur={() => setEditingId(null)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Escape") setEditingId(null);
-                      }}
-                      className="h-8 w-full rounded-lg border border-primary/40 bg-background px-2.5 text-[13px] text-foreground outline-none"
-                    />
-                  </form>
-                </SidebarMenuItem>
-              );
-            }
-
-            return (
-              <SidebarMenuItem
-                key={thread.id}
-                className="group/item relative flex items-center"
-              >
+          {open && (
+            <>
+              <SidebarMenuItem>
                 <SidebarMenuButton
-                  asChild
-                  isActive={isActive}
-                  tooltip={thread.title}
-                  className={`h-8 min-w-0 flex-1 rounded-lg px-2.5 pr-8 text-[13.5px] transition-colors ${
-                    isActive
-                      ? "bg-sidebar-accent font-medium text-foreground"
-                      : "text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground"
-                  }`}
+                  onClick={() => void startNew()}
+                  tooltip="New conversation"
+                  className="h-9 rounded-xl pl-6 text-[17.5px] text-muted-foreground [&>svg]:size-4"
                 >
-                  <Link to="/conversation/$threadId" params={{ threadId: thread.id }} search={{}}>
-                    <span className="truncate">{thread.title}</span>
-                  </Link>
+                  <Plus className="size-4" />
+                  <span>New conversation</span>
                 </SidebarMenuButton>
-
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label="Conversation options"
-                      onClick={(e) => e.stopPropagation()}
-                      className="absolute right-1.5 flex size-6 items-center justify-center rounded-md text-muted-foreground opacity-70 sm:opacity-0 transition-opacity hover:bg-background/70 hover:text-foreground group-hover/item:opacity-100 data-[state=open]:opacity-100"
-                    >
-                      <MoreHorizontal className="size-3.5" />
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-40 rounded-xl">
-                    <DropdownMenuItem
-                      onClick={() => {
-                        setDraftTitle(thread.title);
-                        setEditingId(thread.id);
-                      }}
-                      className="rounded-lg text-xs"
-                    >
-                      <Pencil className="size-3.5" /> Rename
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() => deleteThreadMutation.mutate(thread.id)}
-                      className="rounded-lg text-xs text-destructive focus:text-destructive"
-                    >
-                      <Trash2 className="size-3.5" /> Delete
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
               </SidebarMenuItem>
-            );
-          })}
-
-          {threads.length === 0 && (
-            <p className="px-2.5 py-1 text-xs text-muted-foreground/75">
-              No recent chats yet
-            </p>
+              {threads.map((thread) => (
+                <SidebarMenuItem key={thread.id} className="group/item flex items-center pr-1">
+                  <SidebarMenuButton
+                    asChild
+                    isActive={pathname === `/conversation/${thread.id}`}
+                    tooltip={thread.title}
+                    className="h-9 min-w-0 flex-1 rounded-xl pl-6 text-[17.5px] [&>svg]:size-4"
+                  >
+                    <Link to="/conversation/$threadId" params={{ threadId: thread.id }} search={{}}>
+                      <MessageCircle className="size-4 shrink-0 text-muted-foreground" />
+                      <span className="truncate">{thread.title}</span>
+                    </Link>
+                  </SidebarMenuButton>
+                  <div className="flex items-center opacity-70 sm:opacity-0 transition-opacity group-hover/item:opacity-100 focus-within:opacity-100 group-data-[collapsible=icon]:hidden">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Delete conversation"
+                      title="Delete conversation"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        deleteThreadMutation.mutate(thread.id);
+                      }}
+                      className="size-7 shrink-0 rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </div>
+                </SidebarMenuItem>
+              ))}
+              {threads.length === 0 && (
+                <p className="px-6 py-1.5 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
+                  No conversations yet.
+                </p>
+              )}
+            </>
           )}
         </SidebarMenu>
       </SidebarGroupContent>

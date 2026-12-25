@@ -27,7 +27,7 @@ import { toast } from "sonner";
 
 import { MessageResponse } from "@/components/ai-elements/message";
 import { ExploreResourcesSection } from "@/components/explore-resources-section";
-import { SpeechAndCopyToolbar } from "@/components/speech-and-copy";
+import { ReadAloudButton } from "@/components/speech-and-copy";
 import { Button } from "@/components/ui/button";
 import { ExpandableImage } from "@/components/ui/expandable-image";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -355,11 +355,6 @@ function LessonPage() {
             >
               <MessageResponse>{item.content ?? ""}</MessageResponse>
             </SpeechHighlightRegion>
-            <SpeechAndCopyToolbar
-              text={item.content ?? ""}
-              id={`lesson-${item.id}`}
-              className="mt-4 font-sans"
-            />
           </article>
         ) : (
           <div className="panel-soft mt-8 px-6 py-10 text-center">
@@ -561,6 +556,12 @@ function LessonPage() {
                     ? `Flashcards (${Math.min(cardCount, 5)})`
                     : "Generate flashcards"}
               </Button>
+
+              <ReadAloudButton
+                text={item.content ?? ""}
+                id={`lesson-${item.id}`}
+                className="h-8 rounded-2xl border border-input bg-background px-3 shadow-2xs"
+              />
             </>
           )}
         </div>
@@ -819,6 +820,12 @@ function LessonPage() {
                     <Layers className="size-3.5 text-primary" />
                     {cardCount > 0 ? `Flashcards (${Math.min(cardCount, 5)})` : "Flashcards"}
                   </Button>
+
+                  <ReadAloudButton
+                    text={item.content ?? ""}
+                    id={`lesson-${item.id}`}
+                    className="h-8 rounded-2xl border border-input bg-background px-3 shadow-2xs"
+                  />
                 </>
               )}
             </div>

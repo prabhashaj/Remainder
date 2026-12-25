@@ -212,46 +212,208 @@ function normalizeUrlKey(url: string): string {
   }
 }
 
-/** Curate high-signal external learning sources for "Resources to Explore". */
+export const VERIFIED_RESEARCH_DOMAINS = [
+  "arxiv.org",
+  "semanticscholar.org",
+  "openreview.net",
+  "aclanthology.org",
+  "proceedings.mlr.press",
+  "nature.com",
+  "science.org",
+  "stanford.edu",
+  "mit.edu",
+  "wikipedia.org",
+  "anthropic.com",
+  "openai.com",
+  "deepmind.google",
+  "research.google",
+  "huggingface.co",
+  "lilianweng.github.io",
+  "distill.pub",
+  "promptingguide.ai",
+  "pytorch.org",
+  "scikit-learn.org",
+  "developer.mozilla.org",
+  "learn.microsoft.com",
+  "ibm.com",
+  "cloudflare.com",
+  "martinfowler.com",
+] as const;
+
+const BLOCKED_EXPLORE_DOMAINS = [
+  "linkedin.com",
+  "medium.com",
+  "substack.com",
+  "hashnode.dev",
+  "dev.to",
+  "quora.com",
+  "reddit.com",
+  "pinterest.com",
+  "facebook.com",
+  "twitter.com",
+  "x.com",
+  "instagram.com",
+  "tiktok.com",
+  "w3schools.com",
+  "geeksforgeeks.org",
+  "klu.ai",
+  "promptise.com",
+  "grasp.study",
+] as const;
+
+const TIER1_PAPER_DOMAINS = [
+  "arxiv.org",
+  "openreview.net",
+  "aclanthology.org",
+  "proceedings.mlr.press",
+  "neurips.cc",
+  "semanticscholar.org",
+  "ieee.org",
+  "acm.org",
+  "nature.com",
+  "science.org",
+  "ncbi.nlm.nih.gov",
+  "springer.com",
+  "sciencedirect.com",
+  "plos.org",
+  "jmlr.org",
+] as const;
+
+const TIER2_DOCS_OR_LAB_DOMAINS = [
+  "mitpress.mit.edu",
+  "distill.pub",
+  "lilianweng.github.io",
+  "colah.github.io",
+  "jalammar.github.io",
+  "karpathy.github.io",
+  "huyenchip.com",
+  "promptingguide.ai",
+  "developer.mozilla.org",
+  "react.dev",
+  "typescriptlang.org",
+  "python.org",
+  "pytorch.org",
+  "tensorflow.org",
+  "scikit-learn.org",
+  "postgresql.org",
+  "kubernetes.io",
+  "rust-lang.org",
+  "go.dev",
+  "anthropic.com",
+  "openai.com",
+  "deepmind.google",
+  "research.google",
+  "ai.meta.com",
+  "huggingface.co",
+  "wikipedia.org",
+  "britannica.com",
+  "khanacademy.org",
+] as const;
+
+const TIER3_EDITORIAL_DOMAINS = [
+  "martinfowler.com",
+  "engineering.fb.com",
+  "netflixtechblog.com",
+  "aws.amazon.com",
+  "cloud.google.com",
+  "learn.microsoft.com",
+  "ibm.com",
+  "cloudflare.com",
+  "realpython.com",
+  "oreilly.com",
+  "quantamagazine.org",
+  "scientificamerican.com",
+  "mittechnologyreview.com",
+] as const;
+
+function matchesDomain(host: string, target: string): boolean {
+  return host === target || host.endsWith(`.${target}`);
+}
+
+/**
+ * Authority score for learning resources:
+ *  100 = peer-reviewed / preprint research papers
+ *   80 = universities (.edu/.ac.uk), official docs, and research labs
+ *   55 = established engineering/scientific editorial publications
+ *   -1 = unverified personal blogs, social posts, or SEO wrappers
+ */
+export function getExploreAuthorityScore(url: string): number {
+  const host = extractHostname(url);
+  if (!host) return -1;
+  const lowerUrl = url.toLowerCase();
+
+  if (BLOCKED_EXPLORE_DOMAINS.some((d) => matchesDomain(host, d))) {
+    return -1;
+  }
+  if (matchesDomain(host, "github.com") && lowerUrl.includes("/blob/")) {
+    return -1;
+  }
+  if (TIER1_PAPER_DOMAINS.some((d) => matchesDomain(host, d))) {
+    return 100;
+  }
+  if (
+    host.endsWith(".edu") ||
+    host.endsWith(".ac.uk") ||
+    host.startsWith("docs.") ||
+    TIER2_DOCS_OR_LAB_DOMAINS.some((d) => matchesDomain(host, d))
+  ) {
+    return 80;
+  }
+  if (TIER3_EDITORIAL_DOMAINS.some((d) => matchesDomain(host, d))) {
+    return 55;
+  }
+  return 0;
+}
+
+export function isVerifiedExploreUrl(url: string): boolean {
+  return getExploreAuthorityScore(url) >= 50;
+}
+
+/** Curate strictly 2-3 verified high-authority learning sources (research papers & top articles). */
 export function curateExploreResources(
   results: Array<{ title?: string; url?: string; domain?: string; content?: string }>,
-  limit = 6,
+  limit = 3,
 ): ExploreResource[] {
+  const cap = Math.max(1, Math.min(3, limit));
   const seenUrls = new Set<string>();
   const domainCounts = new Map<string, number>();
-  const curated: ExploreResource[] = [];
+  const candidates: Array<{ item: ExploreResource; score: number; order: number }> = [];
 
-  for (const r of results) {
+  results.forEach((r, idx) => {
     const rawUrl = (r.url ?? "").trim();
-    if (!rawUrl.startsWith("http://") && !rawUrl.startsWith("https://")) continue;
+    if (!rawUrl.startsWith("http://") && !rawUrl.startsWith("https://")) return;
 
     const domain = (r.domain?.trim() || extractHostname(rawUrl)).replace(/^www\./i, "").toLowerCase();
-    if (!domain) continue;
+    if (!domain) return;
 
     const kind = classifyExploreKind(rawUrl, r.title ?? "");
-    // Keep non-video reading/interactive/reference sources here since YouTube has its own player section.
-    if (kind === "video") continue;
+    if (kind === "video") return;
+
+    const authority = getExploreAuthorityScore(rawUrl);
+    if (authority < 50) return;
 
     const urlKey = normalizeUrlKey(rawUrl);
-    if (seenUrls.has(urlKey)) continue;
-
-    const countForDomain = domainCounts.get(domain) ?? 0;
-    if (countForDomain >= 2) continue;
+    if (seenUrls.has(urlKey)) return;
+    seenUrls.add(urlKey);
 
     const title = cleanResourceTitle(r.title ?? "", rawUrl, domain);
     const snippet = cleanResourceSnippet(r.content);
 
-    seenUrls.add(urlKey);
-    domainCounts.set(domain, countForDomain + 1);
-    curated.push({
-      title,
-      url: rawUrl,
-      domain,
-      kind,
-      snippet,
+    candidates.push({
+      item: { title, url: rawUrl, domain, kind, snippet },
+      score: authority,
+      order: idx,
     });
+  });
 
-    if (curated.length >= limit) break;
+  candidates.sort((a, b) => (b.score !== a.score ? b.score - a.score : a.order - b.order));
+
+  const curated: ExploreResource[] = [];
+  for (const c of candidates) {
+    if ((domainCounts.get(c.item.domain) ?? 0) >= 1) continue;
+    domainCounts.set(c.item.domain, 1);
+    curated.push(c.item);
+    if (curated.length >= cap) break;
   }
 
   return curated;
