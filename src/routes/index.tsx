@@ -276,7 +276,7 @@ function LandingPage() {
       </nav>
 
       {/* ── Hero Section ── */}
-      <section className="relative pt-24 sm:pt-36 pb-12 sm:pb-16 overflow-hidden">
+      <section className="relative pt-28 sm:pt-40 pb-12 sm:pb-16 overflow-hidden">
         {/* Background Grid Pattern & Ambient orbs */}
         <div className="absolute inset-0 hero-grid-pattern opacity-60 pointer-events-none [mask-image:radial-gradient(ellipse_60%_50%_at_50%_35%,#000_70%,transparent_100%)]" />
         <div className="orb orb-primary w-[800px] h-[800px] -top-60 -right-60 animate-float" />
@@ -293,15 +293,52 @@ function LandingPage() {
         />
 
         <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 text-center">
-          <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3.5 py-1.5 text-[13.75px] sm:text-xs font-semibold text-amber-300 mb-6 backdrop-blur-md">
-            <Sparkles className="size-3.5 text-amber-400" />
-            <span>AI-Powered Sanctuary for Deep Mastery</span>
-          </div>
-
           {/* Main heading */}
           <h1 className="text-3xl sm:text-6xl md:text-7xl lg:text-[6.5625rem] font-bold tracking-tight mb-5 sm:mb-7 leading-[1.08] font-display text-white">
             Master complex subjects <br className="hidden sm:block" />
-            <span className="text-gradient">10x deeper</span> with Remispace
+            <span className="text-gradient">10x deeper</span> with{" "}
+            <span className="relative inline-block">
+              Remispace
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 220 20"
+                fill="none"
+                preserveAspectRatio="none"
+                className="pointer-events-none absolute -bottom-2 left-0 w-full h-3.5 sm:h-4.5 overflow-visible"
+              >
+                <path
+                  d="M3 13C48 4 132 3 217 11"
+                  pathLength={220}
+                  stroke="url(#remispace-pencil-grad)"
+                  strokeWidth="3.5"
+                  strokeLinecap="round"
+                  className="landing-underline-draw"
+                />
+                <path
+                  d="M14 16C74 9 154 9 208 14"
+                  pathLength={220}
+                  stroke="url(#remispace-pencil-grad)"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                  strokeOpacity="0.65"
+                  className="landing-underline-draw-secondary"
+                />
+                <defs>
+                  <linearGradient
+                    id="remispace-pencil-grad"
+                    x1="0"
+                    y1="0"
+                    x2="220"
+                    y2="0"
+                    gradientUnits="userSpaceOnUse"
+                  >
+                    <stop offset="0%" stopColor="#fde68a" />
+                    <stop offset="50%" stopColor="#fbbf24" />
+                    <stop offset="100%" stopColor="#d97706" />
+                  </linearGradient>
+                </defs>
+              </svg>
+            </span>
           </h1>
 
           {/* Subtitle */}
