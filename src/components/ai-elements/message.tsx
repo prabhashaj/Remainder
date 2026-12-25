@@ -456,7 +456,7 @@ export const MessageResponse = memo(
           );
         },
         ...components,
-      }}
+      } as NonNullable<ComponentProps<typeof Streamdown>["components"]>}
       {...props}
     >
       {preprocessMarkdown(children)}

@@ -260,51 +260,38 @@ function LessonPage() {
 
     return (
       <>
-        {/* Top Visual Media Stage: Video + Key Visuals side-by-side on desktop */}
-        {(showReelHere || hasTopImages) && (
-          <div
-            className={`mt-6 grid gap-6 items-start ${
-              showReelHere && hasTopImages
-                ? "grid-cols-1 lg:grid-cols-[1.55fr_0.9fr]"
-                : "grid-cols-1"
-            }`}
-          >
-            {showReelHere && (
-              <div className="font-sans min-w-0 [&>section]:mt-0">
-                <LessonReelPlayer
-                  itemId={item.id}
-                  itemTitle={item.title}
-                  hasLessonContent={hasContent}
-                />
-              </div>
-            )}
-
-            {hasTopImages && (
-              <section className="min-w-0 font-sans">
-                <h2 className="font-display text-xs font-bold uppercase tracking-wider text-primary">
-                  Key Visuals & Diagrams
-                </h2>
-                <div
-                  className={`mt-2.5 grid gap-3.5 ${
-                    showReelHere
-                      ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-1"
-                      : "grid-cols-1 sm:grid-cols-2"
-                  }`}
-                >
-                  {images.slice(0, 2).map((img) => (
-                    <ExpandableImage
-                      key={img.url}
-                      src={img.url}
-                      alt={img.caption ?? `${item.title} visual illustration`}
-                      caption={img.caption ?? "Visual concept diagram"}
-                      imageClassName={showReelHere ? "h-40 sm:h-44 w-full object-cover" : "h-48 sm:h-56 w-full object-cover"}
-                      containerClassName="w-full shadow-soft"
-                    />
-                  ))}
-                </div>
-              </section>
-            )}
+        {/* Top Classic Full-Width 16:9 Video + Top Relevant Visuals Strip */}
+        {showReelHere && (
+          <div className="mt-5 font-sans">
+            <LessonReelPlayer
+              itemId={item.id}
+              itemTitle={item.title}
+              hasLessonContent={hasContent}
+            />
           </div>
+        )}
+
+        {hasTopImages && (
+          <section className="mt-6 font-sans">
+            <div
+              className={`grid gap-5 ${
+                images.slice(0, 2).length === 1
+                  ? "grid-cols-1"
+                  : "grid-cols-1 sm:grid-cols-2"
+              }`}
+            >
+              {images.slice(0, 2).map((img) => (
+                <ExpandableImage
+                  key={img.url}
+                  src={img.url}
+                  alt={img.caption ?? `${item.title} visual illustration`}
+                  showCaption={false}
+                  imageClassName="w-full max-h-[460px] object-contain"
+                  containerClassName="w-full max-w-none my-0 shadow-soft"
+                />
+              ))}
+            </div>
+          </section>
         )}
 
         {generating && !hasContent ? (

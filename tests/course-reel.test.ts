@@ -1,10 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  estimateSceneDuration,
+  buildBrowserTimedVideoProps,
   extractReelJson,
-  normalizeLessonReel,
-  type ReelScene,
+  normalizeStudioVideoProps,
 } from "../src/lib/course-reel-schema";
 import {
   findChunkTokenSpan,
@@ -13,65 +12,112 @@ import {
 } from "../src/lib/speech-highlight";
 import { chunkText } from "../src/lib/speech-service";
 
-describe("course-reel-schema", () => {
+describe("course-reel-schema (3D Remotion)", () => {
   test("extractReelJson parses fenced JSON cleanly", () => {
-    const raw = `Here is your storyboard:\n\`\`\`json\n{"title":"Binary Search","subtitle":"Halve the space","scenes":[{"id":"s1","kind":"title_hook","title":"Why Halve?","narration":"Imagine searching a phone book.","keyTakeaway":"Cut search space in half."}]}\n\`\`\``;
+    const raw = `Here is your script:\n\`\`\`json\n{"title":"K-Means Clustering","subtitle":"Find natural groups","scenes":[{"id":"s1","kind":"scenario_stage","headline":"Customer Segments","narration":"Imagine grouping shoppers without labels."},{"id":"s2","kind":"cutaway_mechanism","headline":"Centroid Pull","narration":"Each point moves toward its nearest center."},{"id":"s3","kind":"synthesis_finale","headline":"Iterate Until Stable","narration":"Repeat until cluster centers stop moving."}]}\n\`\`\``;
     const parsed = extractReelJson(raw) as { title?: string };
-    expect(parsed.title).toBe("Binary Search");
+    expect(parsed.title).toBe("K-Means Clustering");
   });
 
-  test("normalizeLessonReel fills missing scene durations from narration length", () => {
-    const normalized = normalizeLessonReel({
-      title: "Gradient Descent",
-      subtitle: "Follow the slope downhill",
+  test("normalizeStudioVideoProps builds timelines, word captions, and aligns actionBeats", () => {
+    const normalized = normalizeStudioVideoProps({
+      title: "Gradient Descent Intuition",
+      subtitle: "Follow the steepest downhill slope",
       scenes: [
         {
           id: "s1",
-          kind: "title_hook",
-          title: "The Valley Problem",
-          narration:
-            "Imagine standing blindfolded on a foggy hillside and trying to reach the lowest valley floor step by step.",
-          keyTakeaway: "Steps follow the steepest local downward slope.",
+          kind: "scenario_stage",
+          headline: "The Foggy Valley",
+          environment: "nature_lab",
+          propKind: "atom",
+          narration: "Imagine standing blindfolded on a foggy hill trying to reach the lowest valley.",
+          actionBeats: [
+            { cuePhrase: "foggy hill", action: "focus", label: "Local Slope" },
+            { cuePhrase: "lowest valley", action: "pulse", label: "Global Minimum" },
+          ],
         },
         {
           id: "s2",
-          kind: "code_walkthrough",
-          title: "Update Rule",
-          language: "python",
-          code: "for step in range(steps):\n  w = w - lr * grad(w)",
-          focusBeats: [{ lineStart: 2, lineEnd: 2, caption: "Move opposite the gradient." }],
-          narration: "Each iteration subtracts the scaled gradient.",
-          keyTakeaway: "Learning rate scales every update step.",
+          kind: "cutaway_mechanism",
+          headline: "Step Updates",
+          narration: "Each step scales the negative gradient direction smoothly.",
         },
         {
           id: "s3",
-          kind: "checkpoint_pause",
-          title: "Predict Divergence",
-          question: "What happens if lr is far too large?",
-          options: ["Converges faster", "Overshoots & diverges", "Stops moving", "Zeroes gradient"],
-          correctIndex: 1,
-          explanation: "Huge steps leap past the minimum.",
-          narration: "Pause and predict what happens when the step size explodes.",
-          keyTakeaway: "Oversized learning rates destabilize training.",
+          kind: "scale_comparison",
+          headline: "Small vs Large Steps",
+          leftLabel: "Tiny Learning Rate",
+          rightLabel: "Balanced Step",
+          narration: "Compare steady descent against oversized chaotic jumps.",
         },
       ],
     });
 
     expect(normalized).not.toBeNull();
     expect(normalized?.scenes.length).toBe(3);
-    expect((normalized?.scenes[0]?.durationSeconds ?? 0) >= 7).toBe(true);
+    expect((normalized?.captions.length ?? 0) > 15).toBe(true);
+    expect((normalized?.scenes[0]?.actionBeats[0]?.cueMs ?? 0) > 0).toBe(true);
   });
 
-  test("estimateSceneDuration respects bounds", () => {
-    const shortScene: ReelScene = {
-      id: "x",
-      kind: "title_hook",
-      badge: "Hook",
-      title: "Short",
-      narration: "Quick tip.",
-      keyTakeaway: "Keep it brief.",
-    };
-    expect(estimateSceneDuration(shortScene)).toBe(7);
+  test("buildBrowserTimedVideoProps produces sequential non-overlapping scene windows", () => {
+    const timed = buildBrowserTimedVideoProps({
+      title: "Test",
+      subtitle: "Test sub",
+      topic: "CS",
+      totalDurationMs: 0,
+      captions: [],
+      scenes: [
+        {
+          id: "1",
+          kind: "scenario_stage",
+          chapterTitle: "Intro",
+          headline: "One",
+          subheadline: "",
+          narration: "First short spoken scene.",
+          environment: "studio_desk",
+          propKind: "network",
+          characterMood: "explaining",
+          actionBeats: [],
+          startMs: 0,
+          durationMs: 0,
+        },
+        {
+          id: "2",
+          kind: "flow_highway",
+          chapterTitle: "Flow",
+          headline: "Two",
+          subheadline: "",
+          narration: "Second short spoken scene.",
+          environment: "server_hall",
+          propKind: "server",
+          characterMood: "pointing",
+          actionBeats: [],
+          startMs: 0,
+          durationMs: 0,
+        },
+        {
+          id: "3",
+          kind: "synthesis_finale",
+          chapterTitle: "End",
+          headline: "Three",
+          subheadline: "",
+          narration: "Third short spoken scene.",
+          environment: "studio_desk",
+          propKind: "rocket",
+          characterMood: "celebrating",
+          actionBeats: [],
+          startMs: 0,
+          durationMs: 0,
+        },
+      ],
+    });
+
+    expect(timed.scenes[1]?.startMs).toBe(timed.scenes[0]?.durationMs);
+    expect(timed.totalDurationMs).toBe(
+      (timed.scenes[0]?.durationMs ?? 0) +
+        (timed.scenes[1]?.durationMs ?? 0) +
+        (timed.scenes[2]?.durationMs ?? 0),
+    );
   });
 });
 
@@ -99,7 +145,7 @@ describe("speech-highlight", () => {
     expect(span?.endTokenIdx).toBe(12);
 
     const wordIdx = resolveWordDomIndex(secondChunkTokens, span!, {
-      charIndex: 16, // "learn"
+      charIndex: 16,
       charLength: 5,
     });
     expect(wordIdx).toBe(10);
