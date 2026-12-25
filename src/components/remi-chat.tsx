@@ -52,6 +52,7 @@ import {
 } from "@/components/ai-elements/prompt-input";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { SpeechAndCopyToolbar } from "@/components/speech-and-copy";
+import { SpeechHighlightRegion } from "@/components/speech-highlight-region";
 import { ChatVideoEmbeds } from "@/components/chat-video-embeds";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
@@ -627,7 +628,11 @@ function DeepResearchChatCard({
         {output.report && (
           <div className="mt-4 border-t border-border/50 pt-4">
             <div ref={reportRef} className="font-serif text-foreground text-base sm:text-[21.25px] leading-relaxed">
-              <MessageResponse>{output.report}</MessageResponse>
+              <SpeechHighlightRegion
+                speechId={`deep-research-report-${(part as { toolInvocation?: { toolCallId?: string } })?.toolInvocation?.toolCallId || "done"}`}
+              >
+                <MessageResponse>{output.report}</MessageResponse>
+              </SpeechHighlightRegion>
             </div>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               <SpeechAndCopyToolbar
@@ -1532,7 +1537,9 @@ export function RemiChat({
 
                             return (
                               <div key={gIdx}>
-                                <MessageResponse>{group.text}</MessageResponse>
+                                <SpeechHighlightRegion speechId={`${message.id}-${gIdx}`}>
+                                  <MessageResponse>{group.text}</MessageResponse>
+                                </SpeechHighlightRegion>
                                 {message.role === "assistant" && !isActivelyStreaming && (
                                   <div className="font-sans">
                                     <ChatVideoEmbeds text={group.text} onAddToLibrary={handleAddVideoToLibrary} />

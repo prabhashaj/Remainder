@@ -6,6 +6,11 @@ import {
   normalizeLessonReel,
   type ReelScene,
 } from "../src/lib/course-reel-schema";
+import {
+  findChunkTokenSpan,
+  resolveWordDomIndex,
+  tokenizeWords,
+} from "../src/lib/speech-highlight";
 import { chunkText } from "../src/lib/speech-service";
 
 describe("course-reel-schema", () => {
@@ -77,5 +82,26 @@ describe("speech-service chunkText", () => {
     expect(chunks.length).toBe(1);
     expect(chunks[0]).toContain("First short point.");
     expect(chunks[0]).toContain("Fourth short point.");
+  });
+});
+
+describe("speech-highlight", () => {
+  test("findChunkTokenSpan locates chunk forward monotonically across repeated phrases", () => {
+    const domWords = tokenizeWords(
+      "Neural networks learn representations. Deep learning builds layers. Neural networks learn patterns quickly.",
+    ).map((t) => t.word);
+    const secondChunkTokens = tokenizeWords("Neural networks learn patterns quickly.");
+    const secondChunkWords = secondChunkTokens.map((t) => t.word);
+
+    const span = findChunkTokenSpan(domWords, secondChunkWords, 6);
+    expect(span).not.toBeNull();
+    expect(span?.startTokenIdx).toBe(8);
+    expect(span?.endTokenIdx).toBe(12);
+
+    const wordIdx = resolveWordDomIndex(secondChunkTokens, span!, {
+      charIndex: 16, // "learn"
+      charLength: 5,
+    });
+    expect(wordIdx).toBe(10);
   });
 });

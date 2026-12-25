@@ -513,3 +513,22 @@ body.sidebar-resizing * {
   opacity: 0;
   animation: heroFadeUp 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.42s forwards;
 }
+
+/* Read-Aloud Live Highlighting (Obsidian Gold / Butter) ------------------ */
+::highlight(remi-speech-chunk) {
+  background-color: rgba(245, 158, 11, 0.16);
+  color: inherit;
+}
+
+::highlight(remi-speech-word) {
+  background-color: rgba(245, 158, 11, 0.36);
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: rgba(217, 119, 6, 0.9);
+  text-decoration-thickness: 2px;
+}
+
+.dark ::highlight(remi-speech-word) {
+  background-color: rgba(251, 191, 36, 0.34);
+  text-decoration-color: rgba(251, 191, 36, 0.95);
+}

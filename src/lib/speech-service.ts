@@ -17,10 +17,17 @@ export const RATE_STORAGE_KEY = "remispace-preferred-rate";
 
 export type PlaybackStatus = "idle" | "playing" | "paused";
 
+export interface WordBoundary {
+  charIndex: number;
+  charLength: number;
+}
+
 export interface SpeechState {
   status: PlaybackStatus;
   activeId: string | null;
   currentChunkIndex: number;
+  currentChunkText: string;
+  currentWordBoundary: WordBoundary | null;
   totalChunks: number;
   rate: number;
   selectedVoiceName: string;
@@ -322,6 +329,8 @@ const SERVER_SNAPSHOT: SpeechState = {
   status: "idle",
   activeId: null,
   currentChunkIndex: 0,
+  currentChunkText: "",
+  currentWordBoundary: null,
   totalChunks: 0,
   rate: 1.0,
   selectedVoiceName: "",
@@ -337,6 +346,7 @@ class SpeechEngine {
   private activeId: string | null = null;
   private currentChunks: string[] = [];
   private currentChunkIndex = 0;
+  private currentWordBoundary: WordBoundary | null = null;
   private rate = 1.0;
   private selectedVoiceName = "";
   private voices: SpeechSynthesisVoice[] = [];
@@ -426,6 +436,8 @@ class SpeechEngine {
       status: this.status,
       activeId: this.activeId,
       currentChunkIndex: this.currentChunkIndex,
+      currentChunkText: this.currentChunks[this.currentChunkIndex] ?? "",
+      currentWordBoundary: this.currentWordBoundary,
       totalChunks: this.currentChunks.length,
       rate: this.rate,
       selectedVoiceName: this.selectedVoiceName,
@@ -601,6 +613,8 @@ class SpeechEngine {
       return;
     }
 
+    this.currentWordBoundary = null;
+
     const utterance = new SpeechSynthesisUtterance(chunk);
     // Retain persistent reference against garbage collector
     this.activeUtterances.add(utterance);
@@ -619,6 +633,27 @@ class SpeechEngine {
     utterance.onstart = () => {
       this.status = "playing";
       this.syncSnapshot();
+    };
+
+    utterance.onboundary = (e) => {
+      if (this.status !== "playing") return;
+      if (e.name && e.name !== "word") return;
+      if (typeof e.charIndex !== "number" || e.charIndex < 0) return;
+
+      let charLength = typeof e.charLength === "number" ? e.charLength : 0;
+      if (charLength <= 0) {
+        const rest = chunk.slice(e.charIndex);
+        const wordMatch = rest.match(/^[\p{L}\p{N}'’-]+/u) ?? rest.match(/^\S+/);
+        charLength = wordMatch ? wordMatch[0].length : 0;
+      }
+
+      if (charLength > 0) {
+        this.currentWordBoundary = {
+          charIndex: e.charIndex,
+          charLength,
+        };
+        this.syncSnapshot();
+      }
     };
 
     utterance.onend = () => {
@@ -699,6 +734,7 @@ class SpeechEngine {
     this.activeId = null;
     this.currentChunks = [];
     this.currentChunkIndex = 0;
+    this.currentWordBoundary = null;
     this.syncSnapshot();
   }
 
@@ -711,6 +747,7 @@ class SpeechEngine {
     this.activeId = null;
     this.currentChunks = [];
     this.currentChunkIndex = 0;
+    this.currentWordBoundary = null;
     this.syncSnapshot();
     callback?.();
   }

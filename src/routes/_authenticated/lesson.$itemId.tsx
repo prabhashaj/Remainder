@@ -46,6 +46,7 @@ import { QuizModal } from "@/components/quiz-modal";
 import { CheckpointGate } from "@/components/checkpoint-gate";
 import { FlashcardReview } from "@/components/flashcard-review";
 import { LessonReelPlayer } from "@/components/lesson-reel-player";
+import { SpeechHighlightRegion } from "@/components/speech-highlight-region";
 import { extractYouTubeId, getYouTubeEmbedUrl, getYouTubeWatchUrl } from "@/lib/youtube";
 import type { LessonImage, LessonVideo } from "@/lib/agents/curriculum.server";
 
@@ -252,7 +253,7 @@ function LessonPage() {
         ? "max-w-5xl"
         : "max-w-3xl";
 
-  const articleContent = (
+  const renderArticleContent = (forFullscreen: boolean) => (
     <>
       {generating && !hasContent ? (
         <div className="panel-soft mt-8 px-6 py-12 text-center">
@@ -263,15 +264,22 @@ function LessonPage() {
         </div>
       ) : hasContent ? (
         <>
-          <div className="font-sans">
-            <LessonReelPlayer
-              itemId={item.id}
-              itemTitle={item.title}
-              hasLessonContent={hasContent}
-            />
-          </div>
+          {((!isFullscreen && !forFullscreen) || (isFullscreen && forFullscreen)) && (
+            <div className="font-sans">
+              <LessonReelPlayer
+                itemId={item.id}
+                itemTitle={item.title}
+                hasLessonContent={hasContent}
+              />
+            </div>
+          )}
           <article className={`mt-8 font-serif ${fontSizeClass}`}>
-            <MessageResponse>{item.content ?? ""}</MessageResponse>
+            <SpeechHighlightRegion
+              speechId={`lesson-${item.id}`}
+              enabled={forFullscreen ? isFullscreen : !isFullscreen}
+            >
+              <MessageResponse>{item.content ?? ""}</MessageResponse>
+            </SpeechHighlightRegion>
             <SpeechAndCopyToolbar
               text={item.content ?? ""}
               id={`lesson-${item.id}`}
@@ -459,7 +467,7 @@ function LessonPage() {
           )}
         </div>
 
-        {articleContent}
+        {renderArticleContent(false)}
 
         {hasContent && (
           <Button
@@ -717,7 +725,7 @@ function LessonPage() {
               )}
             </div>
 
-            {articleContent}
+            {renderArticleContent(true)}
 
             {/* Previous / Next Subtopic Navigation Footer in Fullscreen */}
             <div className="mt-16 pt-8 border-t border-border/60 grid grid-cols-1 sm:grid-cols-2 gap-4">

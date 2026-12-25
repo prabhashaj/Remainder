@@ -29,6 +29,7 @@ import { toast } from "sonner";
 
 import courseReelSkillMd from "../../skills/course-video-reel/SKILL.md?raw";
 import { OPEN_REMI_DOCK_EVENT } from "@/components/remi-dock";
+import { SpeechHighlightRegion } from "@/components/speech-highlight-region";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -577,9 +578,17 @@ export function LessonReelPlayer({
             animate={{ opacity: 1 }}
             className="relative z-10 mx-auto max-w-2xl rounded-2xl border border-border/70 bg-card/90 px-4 py-2.5 text-center backdrop-blur-md shadow-xs"
           >
-            <p className="font-serif text-sm sm:text-base text-foreground">
-              {currentScene.keyTakeaway}
-            </p>
+            {isPlaying && !isMuted && speech.isSupported ? (
+              <SpeechHighlightRegion speechId={`reel-${itemId}-${currentScene.id}-${sceneIndex}`}>
+                <p className="font-serif text-sm sm:text-base text-foreground">
+                  {currentScene.narration}
+                </p>
+              </SpeechHighlightRegion>
+            ) : (
+              <p className="font-serif text-sm sm:text-base text-foreground">
+                {currentScene.keyTakeaway}
+              </p>
+            )}
           </motion.div>
         )}
       </div>

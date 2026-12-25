@@ -27,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";
 import { Conversation, ConversationContent } from "@/components/ai-elements/conversation";
 import { SpeechAndCopyToolbar } from "@/components/speech-and-copy";
+import { SpeechHighlightRegion } from "@/components/speech-highlight-region";
 import { ChatVideoEmbeds } from "@/components/chat-video-embeds";
 import { useTheme } from "@/components/theme-provider";
 import { useSession } from "@/hooks/use-session";
@@ -345,7 +346,9 @@ function SharedConversationPage() {
                           <div className="whitespace-pre-wrap font-sans">{part.text}</div>
                         ) : (
                           <>
-                            <MessageResponse>{part.text}</MessageResponse>
+                            <SpeechHighlightRegion speechId={`shared-${message.id}-${pIdx}`}>
+                              <MessageResponse>{part.text}</MessageResponse>
+                            </SpeechHighlightRegion>
                             <ChatVideoEmbeds text={part.text} />
                             <SpeechAndCopyToolbar
                               text={part.text}
