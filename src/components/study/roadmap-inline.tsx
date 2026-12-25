@@ -263,7 +263,7 @@ function InlineLessonContent({ item }: { item: RoadmapItem }) {
   if (item.content) {
     return (
       <div className="rounded-xl border border-border/40 bg-background p-4">
-        <div className="prose-sm max-h-96 overflow-y-auto">
+        <div className="prose-sm font-serif max-h-96 overflow-y-auto">
           <MessageResponse>{item.content}</MessageResponse>
         </div>
         <Button

@@ -293,7 +293,7 @@ function MaterialPage() {
             <Sparkle className="size-5 animate-pulse text-primary" /> Reading it for you…
           </p>
         ) : resource.summary ? (
-          <div className="mt-4 text-base leading-relaxed">
+          <div className="mt-4 font-serif text-base leading-relaxed">
             <MessageResponse>{resource.summary}</MessageResponse>
           </div>
         ) : summaryError ? (

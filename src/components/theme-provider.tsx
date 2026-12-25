@@ -2,18 +2,14 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 
 import { supabase } from "@/integrations/supabase/client";
 import {
-  applyFontClass,
   applyThemeClass,
-  FONT_STORAGE_KEY,
   normalizeThemeId,
   THEME_STORAGE_KEY,
-  type FontId,
   type ThemeId,
 } from "@/lib/themes";
 
 type ThemeContextValue = {
   theme: ThemeId;
-  font: FontId;
   isDark: boolean;
   /** Applies instantly (live preview) without persisting. */
   previewTheme: (theme: ThemeId) => void;
@@ -33,15 +29,14 @@ function readStoredTheme(): ThemeId {
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<ThemeId>("butter");
-  const font: FontId = "merienda";
 
   // Hydrate from this browser first (instant), then reconcile with the profile.
   useEffect(() => {
     const localTheme = readStoredTheme();
     setThemeState(localTheme);
     applyThemeClass(localTheme);
-    applyFontClass("merienda");
-    window.localStorage.setItem(FONT_STORAGE_KEY, "merienda");
+    // Remove any legacy Flow/custom font classes
+    document.documentElement.classList.remove("font-merienda", "font-inter", "font-roboto");
 
     let cancelled = false;
     void (async () => {
@@ -79,7 +74,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         const { data } = await supabase.auth.getSession();
         const userId = data.session?.user.id;
         if (!userId) return;
-        await supabase.from("profiles").update({ theme: next, font: "merienda" }).eq("id", userId);
+        await supabase.from("profiles").update({ theme: next }).eq("id", userId);
       })();
     },
     [previewTheme],
@@ -92,8 +87,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const isDark = theme === "obsidian";
 
   const value = useMemo(
-    () => ({ theme, font, isDark, previewTheme, setTheme, toggleTheme }),
-    [theme, font, isDark, previewTheme, setTheme, toggleTheme],
+    () => ({ theme, isDark, previewTheme, setTheme, toggleTheme }),
+    [theme, isDark, previewTheme, setTheme, toggleTheme],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

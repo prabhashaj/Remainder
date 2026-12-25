@@ -131,7 +131,7 @@ function SettingsPage() {
             <div>
               <h2 className="font-display text-lg font-semibold">Appearance</h2>
               <p className="text-sm text-muted-foreground">
-                {isDark ? "Obsidian Gold (Dark mode)" : "Butter (Light mode)"} · Flow typography
+                {isDark ? "Obsidian Gold (Dark mode)" : "Butter (Light mode)"}
               </p>
             </div>
           </div>

@@ -52,14 +52,14 @@ export function MaterialTutor({ resourceId }: { resourceId: string }) {
         {messages.map((message) => (
           <div key={message.id}>
             {message.role === "user" ? (
-              <p className="rounded-2xl bg-muted/60 px-5 py-3 text-base font-medium text-foreground">
+              <p className="rounded-2xl bg-muted/60 px-5 py-3 font-sans text-base font-medium text-foreground">
                 {message.parts
                   .filter((p) => p.type === "text")
                   .map((p) => p.text)
                   .join("")}
               </p>
             ) : (
-              <div className="mt-3 text-base leading-relaxed">
+              <div className="mt-3 font-serif text-base leading-relaxed">
                 {(() => {
                   const text = message.parts
                     .filter((p) => p.type === "text")
@@ -71,7 +71,7 @@ export function MaterialTutor({ resourceId }: { resourceId: string }) {
                       <SpeechAndCopyToolbar
                         text={text}
                         id={`tutor-${message.id}`}
-                        className="mt-2"
+                        className="mt-2 font-sans"
                       />
                     </>
                   );

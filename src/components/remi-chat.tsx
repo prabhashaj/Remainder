@@ -231,7 +231,7 @@ function ToolGroup({ parts, isActivelyStreaming = true }: { parts: any[]; isActi
         : `Completed ${parts.length} steps`;
 
   return (
-    <Collapsible open={isOpen} onOpenChange={setIsOpen} className="my-1 flex flex-col items-start">
+    <Collapsible open={isOpen} onOpenChange={setIsOpen} className="my-1 flex flex-col items-start font-sans">
       <CollapsibleTrigger className="group inline-flex items-center gap-1.5 py-1 text-base font-normal text-muted-foreground transition-colors hover:text-foreground">
         {isRunning ? (
           <Shimmer>{summaryText || ""}</Shimmer>
@@ -314,7 +314,7 @@ function RoadmapChatCard({ part, isActivelyStreaming = true }: { part: any; isAc
   if (isRunning || !isDone || !roadmapId) return null;
 
   return (
-    <div className="my-3 overflow-hidden rounded-2xl border border-border/80 bg-card/90 shadow-sm transition-all hover:border-primary/50">
+    <div className="my-3 overflow-hidden rounded-2xl border border-border/80 bg-card/90 font-sans shadow-sm transition-all hover:border-primary/50">
       <div className="p-4 sm:p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -534,7 +534,7 @@ function DeepResearchChatCard({
   if (!output.report) return null;
 
   return (
-    <div className="my-2 overflow-hidden rounded-2xl border border-border/80 bg-card/90 shadow-xs transition-all">
+    <div className="my-2 overflow-hidden rounded-2xl border border-border/80 bg-card/90 font-sans shadow-xs transition-all">
       <div className="p-4 sm:p-5">
         {/* Clean, Elegant Header with Download PDF Button */}
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -626,7 +626,7 @@ function DeepResearchChatCard({
         {/* Full Synthesized Technical Research Report */}
         {output.report && (
           <div className="mt-4 border-t border-border/50 pt-4">
-            <div ref={reportRef} className="text-foreground text-sm sm:text-base leading-relaxed">
+            <div ref={reportRef} className="font-serif text-foreground text-base sm:text-[17px] leading-relaxed">
               <MessageResponse>{output.report}</MessageResponse>
             </div>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
@@ -674,7 +674,7 @@ function NotebookChatCard({ part }: { part: any }) {
   if (!isDone || !output.pageId) return null;
 
   return (
-    <div className="my-2.5 flex items-center justify-between rounded-xl border border-border/80 bg-card/90 p-3 shadow-xs">
+    <div className="my-2.5 flex items-center justify-between rounded-xl border border-border/80 bg-card/90 p-3 font-sans shadow-xs">
       <div className="flex items-center gap-2.5">
         <div className="flex size-8 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400">
           <BookOpen className="size-4" />
@@ -1534,14 +1534,14 @@ export function RemiChat({
                               <div key={gIdx}>
                                 <MessageResponse>{group.text}</MessageResponse>
                                 {message.role === "assistant" && !isActivelyStreaming && (
-                                  <>
+                                  <div className="font-sans">
                                     <ChatVideoEmbeds text={group.text} onAddToLibrary={handleAddVideoToLibrary} />
                                     <SpeechAndCopyToolbar
                                       text={group.text}
                                       id={`${message.id}-${gIdx}`}
                                       className="mt-2"
                                     />
-                                  </>
+                                  </div>
                                 )}
                               </div>
                             );

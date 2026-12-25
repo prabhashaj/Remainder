@@ -21,10 +21,10 @@
   --radius-3xl: calc(var(--radius) + 20px);
   --radius-4xl: calc(var(--radius) + 28px);
 
-  --font-roboto: "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-display: "Merienda", cursive, "Comic Sans MS", sans-serif;
-  --font-sans: "Merienda", cursive, "Comic Sans MS", sans-serif;
-  --font-merienda: "Merienda", cursive, "Comic Sans MS", sans-serif;
+  --font-display: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Newsreader", Georgia, Cambria, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -65,31 +65,7 @@
   --shadow-lift: 0 2px 4px oklch(0.5 0.05 300 / 0.05), 0 18px 40px -12px oklch(0.5 0.05 300 / 0.18);
 }
 
-/* Font Overrides (Flow only) ------------------------------------------- */
-html.font-merienda {
-  --font-sans: var(--font-merienda);
-  --font-display: var(--font-merienda);
-}
-
-/* On mobile devices, default font resolves to clean, crisp Roboto for optimal legibility */
-@media (max-width: 767px) {
-  html.font-merienda {
-    --font-sans: var(--font-roboto);
-    --font-display: var(--font-roboto);
-  }
-}
-
-/* Landing Page & Auth Page Font Isolation (Roboto) ---------------------- */
-.landing-root,
-.landing-root * {
-  --font-sans: "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-display: "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-}
-
-.landing-root {
-  font-family: "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
-}
-
+/* Landing Page Font Defaults ------------------------------------------- */
 .landing-root .font-display,
 .landing-root h1,
 .landing-root h2,
@@ -97,7 +73,7 @@ html.font-merienda {
 .landing-root h4,
 .landing-root h5,
 .landing-root h6 {
-  font-family: "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+  font-family: var(--font-display);
   letter-spacing: -0.022em;
   font-weight: 700;
 }
@@ -240,6 +216,13 @@ html.font-merienda {
     font-family: var(--font-display);
     letter-spacing: -0.022em;
     font-weight: 600;
+  }
+
+  code,
+  pre,
+  kbd,
+  samp {
+    font-family: var(--font-mono);
   }
 }
 

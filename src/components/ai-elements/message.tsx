@@ -43,8 +43,8 @@ export const MessageContent = ({ children, className, ...props }: MessageContent
   <div
     className={cn(
       "is-user:dark flex min-w-0 max-w-full flex-col gap-2 overflow-hidden text-[15px] sm:text-[16.5px] leading-relaxed",
-      "group-[.is-user]:ml-auto group-[.is-user]:w-fit group-[.is-user]:rounded-3xl group-[.is-user]:rounded-br-md group-[.is-user]:bg-secondary group-[.is-user]:px-4 group-[.is-user]:py-2.5 sm:group-[.is-user]:px-5 sm:group-[.is-user]:py-3 group-[.is-user]:text-foreground group-[.is-user]:font-medium",
-      "group-[.is-assistant]:w-full group-[.is-assistant]:text-foreground",
+      "group-[.is-user]:ml-auto group-[.is-user]:w-fit group-[.is-user]:rounded-3xl group-[.is-user]:rounded-br-md group-[.is-user]:bg-secondary group-[.is-user]:px-4 group-[.is-user]:py-2.5 sm:group-[.is-user]:px-5 sm:group-[.is-user]:py-3 group-[.is-user]:font-sans group-[.is-user]:text-foreground group-[.is-user]:font-medium",
+      "group-[.is-assistant]:w-full group-[.is-assistant]:font-serif group-[.is-assistant]:text-foreground",
       className,
     )}
     {...props}
@@ -421,7 +421,7 @@ export const MessageResponse = memo(
                 href={href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center justify-center rounded-full bg-primary/10 hover:bg-primary/20 text-primary font-semibold text-[11px] px-1.5 py-0.5 mx-0.5 align-super no-underline border border-primary/20 transition-colors shadow-xs"
+                className="inline-flex items-center justify-center rounded-full bg-primary/10 hover:bg-primary/20 text-primary font-sans font-semibold text-[11px] px-1.5 py-0.5 mx-0.5 align-super no-underline border border-primary/20 transition-colors shadow-xs"
                 title={href}
                 {...props}
               >

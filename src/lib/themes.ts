@@ -1,30 +1,5 @@
 export type ThemeId = "butter" | "obsidian";
 
-export type FontId = "merienda";
-
-export const FONT_STORAGE_KEY = "remispace-font";
-
-export const FONTS: { id: FontId; name: string; blurb: string; fontClass: string }[] = [
-  {
-    id: "merienda",
-    name: "Flow",
-    blurb: "Playful, organic cursive handwriting.",
-    fontClass: "font-merienda",
-  },
-];
-
-export const FONT_IDS = FONTS.map((f) => f.id);
-
-export function isFontId(val: unknown): val is FontId {
-  return typeof val === "string" && (FONT_IDS as string[]).includes(val);
-}
-
-export function applyFontClass(_font: FontId = "merienda") {
-  if (typeof document === "undefined") return;
-  const root = document.documentElement;
-  root.classList.add("font-merienda");
-}
-
 export type ThemeDef = {
   id: ThemeId;
   name: string;

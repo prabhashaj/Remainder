@@ -261,12 +261,12 @@ function LessonPage() {
           </p>
         </div>
       ) : hasContent ? (
-        <article className={`mt-8 ${fontSizeClass}`}>
+        <article className={`mt-8 font-serif ${fontSizeClass}`}>
           <MessageResponse>{item.content ?? ""}</MessageResponse>
           <SpeechAndCopyToolbar
             text={item.content ?? ""}
             id={`lesson-${item.id}`}
-            className="mt-4"
+            className="mt-4 font-sans"
           />
         </article>
       ) : (
