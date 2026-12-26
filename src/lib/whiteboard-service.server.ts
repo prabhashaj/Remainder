@@ -36,6 +36,7 @@ export interface WhiteboardVideoSummary {
   errorMessage: string | null;
   attemptCount: number;
   signedDownloadUrl: string | null;
+  libraryResourceId?: string | null;
   createdAt: string;
   updatedAt: string;
   storyboard: WhiteboardStoryboard;
@@ -204,7 +205,7 @@ export async function createDynamicWhiteboardDraft(params: {
   }
 
   // Generate dynamic storyboard with zero visual caching
-  const storyboard = await generateWhiteboardStoryboard({
+  const rawStoryboard = await generateWhiteboardStoryboard({
     topic: params.topic,
     durationSec: params.durationSec,
     tone: params.tone,
@@ -212,6 +213,17 @@ export async function createDynamicWhiteboardDraft(params: {
     voice: params.voice,
     ...(params.focusNotes ? { focusNotes: params.focusNotes } : {}),
   });
+
+  // Always synthesize voiceover + synced word captions together with visuals
+  let storyboard = rawStoryboard;
+  try {
+    const tts = await synthesizeAndSyncStoryboardTts(rawStoryboard, {
+      includeDataUrlAudio: true,
+    });
+    storyboard = tts.storyboard;
+  } catch {
+    storyboard = rawStoryboard;
+  }
 
   const renderHash = computeStoryboardRenderHash(storyboard);
 
@@ -225,7 +237,7 @@ export async function createDynamicWhiteboardDraft(params: {
       tone: params.tone,
       language: params.language,
       voice: params.voice,
-      storyboard_json: stripAudioUrlsForStorage(storyboard) as unknown as Json,
+      storyboard_json: storyboard as unknown as Json,
       flagged_claims: storyboard.flaggedClaims as unknown as Json,
       render_hash: renderHash,
       status: "draft",
@@ -253,7 +265,7 @@ export async function createDynamicWhiteboardDraft(params: {
         signedDownloadUrl: null,
         createdAt: nowIso,
         updatedAt: nowIso,
-        storyboard: stripAudioUrlsForStorage(storyboard),
+        storyboard,
         flaggedClaims: storyboard.flaggedClaims,
       };
       writeFallbackSummary(userId, summary);
@@ -281,19 +293,26 @@ export async function saveEditedStoryboard(params: {
     }
   }
 
-  const timed = recomputeStoryboardTiming(validated);
-  const cleaned = stripAudioUrlsForStorage(timed);
-  const renderHash = computeStoryboardRenderHash(cleaned);
+  let syncedStoryboard = recomputeStoryboardTiming(validated);
+  try {
+    const tts = await synthesizeAndSyncStoryboardTts(syncedStoryboard, {
+      includeDataUrlAudio: true,
+    });
+    syncedStoryboard = tts.storyboard;
+  } catch {
+    // Keep synced timing if TTS unreachable
+  }
+  const renderHash = computeStoryboardRenderHash(syncedStoryboard);
 
   const { data: updated, error } = await supabase
     .from("whiteboard_videos")
     .update({
-      title: cleaned.title,
-      tone: cleaned.tone,
-      language: cleaned.language,
-      voice: cleaned.voice,
-      storyboard_json: cleaned as unknown as Json,
-      flagged_claims: cleaned.flaggedClaims as unknown as Json,
+      title: syncedStoryboard.title,
+      tone: syncedStoryboard.tone,
+      language: syncedStoryboard.language,
+      voice: syncedStoryboard.voice,
+      storyboard_json: syncedStoryboard as unknown as Json,
+      flagged_claims: syncedStoryboard.flaggedClaims as unknown as Json,
       render_hash: renderHash,
       status: "draft",
       progress: 0,
@@ -311,12 +330,13 @@ export async function saveEditedStoryboard(params: {
       const nowIso = new Date().toISOString();
       const summary: WhiteboardVideoSummary = {
         id: videoId,
-        topic: existing?.topic ?? cleaned.topic,
-        title: cleaned.title,
-        durationSec: existing?.durationSec ?? Math.round(cleaned.totalDurationMs / 1000),
-        tone: cleaned.tone,
-        language: cleaned.language,
-        voice: cleaned.voice,
+        topic: existing?.topic ?? syncedStoryboard.topic,
+        title: syncedStoryboard.title,
+        durationSec:
+          existing?.durationSec ?? Math.round(syncedStoryboard.totalDurationMs / 1000),
+        tone: syncedStoryboard.tone,
+        language: syncedStoryboard.language,
+        voice: syncedStoryboard.voice,
         status: "draft",
         progress: 0,
         durationSeconds: null,
@@ -325,8 +345,8 @@ export async function saveEditedStoryboard(params: {
         signedDownloadUrl: null,
         createdAt: existing?.createdAt ?? nowIso,
         updatedAt: nowIso,
-        storyboard: cleaned,
-        flaggedClaims: cleaned.flaggedClaims,
+        storyboard: syncedStoryboard,
+        flaggedClaims: syncedStoryboard.flaggedClaims,
       };
       writeFallbackSummary(userId, summary);
       return summary;
@@ -660,4 +680,79 @@ export async function listUserWhiteboardsAndQuota(params: {
   );
 
   return { items, limits: quota };
+}
+
+export async function saveWhiteboardVideoToLibrary(params: {
+  supabase: SupabaseClient<Database>;
+  userId: string;
+  videoId: string;
+  storyboard: WhiteboardStoryboard;
+}): Promise<{ resourceId: string; title: string }> {
+  const { supabase, userId, videoId } = params;
+  let storyboard = WhiteboardStoryboardSchema.parse(params.storyboard);
+
+  // Ensure complete combined visuals + voice before storing in library
+  const hasVoice = storyboard.scenes.some((s) => Boolean(s.audioUrl)) || Boolean(storyboard.audioUrl);
+  if (!hasVoice) {
+    try {
+      const tts = await synthesizeAndSyncStoryboardTts(storyboard, {
+        includeDataUrlAudio: true,
+      });
+      storyboard = tts.storyboard;
+    } catch {
+      // Save without blocking if offline
+    }
+  }
+
+  const narrationSummary = storyboard.scenes
+    .map((s, i) => `${i + 1}. ${s.title}: ${s.narration}`)
+    .join("\n\n");
+
+  const payload = {
+    version: 1,
+    videoId,
+    storyboard,
+  };
+
+  const { data: existing } = await supabase
+    .from("study_resources")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("url", `/videos?id=${videoId}`)
+    .maybeSingle();
+
+  if (existing?.id) {
+    const { error: updErr } = await supabase
+      .from("study_resources")
+      .update({
+        title: storyboard.title,
+        summary: narrationSummary.slice(0, 1800),
+        extracted_text: JSON.stringify(payload),
+      })
+      .eq("id", existing.id)
+      .eq("user_id", userId);
+
+    if (updErr) throw new Error(updErr.message);
+    return { resourceId: existing.id, title: storyboard.title };
+  }
+
+  const { data: inserted, error } = await supabase
+    .from("study_resources")
+    .insert({
+      user_id: userId,
+      title: storyboard.title,
+      kind: "video",
+      mime_type: "application/vnd.remispace.whiteboard+json",
+      url: `/videos?id=${videoId}`,
+      summary: narrationSummary.slice(0, 1800),
+      extracted_text: JSON.stringify(payload),
+    })
+    .select("id, title")
+    .single();
+
+  if (error || !inserted) {
+    throw new Error(error?.message || "Failed to save video to Library.");
+  }
+
+  return { resourceId: inserted.id, title: inserted.title };
 }

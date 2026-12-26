@@ -23,6 +23,11 @@ import { useFocusTimer } from "@/components/focus-timer";
 import { MaterialTutor } from "@/components/study/material-tutor";
 import { VideoNotes } from "@/components/study/video-notes";
 import { Button } from "@/components/ui/button";
+import { WhiteboardStudioPlayer } from "@/components/whiteboard-player";
+import {
+  WhiteboardStoryboardSchema,
+  type WhiteboardStoryboard,
+} from "@/lib/whiteboard-schema";
 import {
   createHighlight,
   deleteHighlight,
@@ -191,10 +196,30 @@ function MaterialPage() {
     );
   }
 
-  const videoId =
-    extractYouTubeId(resource.url) ??
-    extractYouTubeId(resource.title) ??
-    (resource.kind === "video" && resource.url ? resource.url.trim() : null);
+  const isWhiteboardVideo =
+    resource.mime_type === "application/vnd.remispace.whiteboard+json";
+  let whiteboardStoryboard: WhiteboardStoryboard | null = null;
+  if (isWhiteboardVideo && resource.extracted_text) {
+    try {
+      const parsed = JSON.parse(resource.extracted_text) as {
+        storyboard?: unknown;
+      };
+      const check = WhiteboardStoryboardSchema.safeParse(
+        parsed?.storyboard ?? parsed,
+      );
+      if (check.success) whiteboardStoryboard = check.data;
+    } catch {
+      whiteboardStoryboard = null;
+    }
+  }
+
+  const videoId = isWhiteboardVideo
+    ? null
+    : extractYouTubeId(resource.url) ??
+      extractYouTubeId(resource.title) ??
+      (resource.kind === "video" && resource.url && !resource.url.startsWith("/")
+        ? resource.url.trim()
+        : null);
   const isPdf = Boolean(resource.storage_path);
   const summaryError = summarize.data && !summarize.data.success ? summarize.data.error : null;
 
@@ -390,7 +415,19 @@ function MaterialPage() {
         )}
       </section>
 
-      {videoId ? (
+      {whiteboardStoryboard ? (
+        <section className="mt-8 space-y-4">
+          <ClientOnly
+            fallback={
+              <p className="py-12 text-center text-base text-muted-foreground">
+                Loading whiteboard player…
+              </p>
+            }
+          >
+            <WhiteboardStudioPlayer storyboard={whiteboardStoryboard} />
+          </ClientOnly>
+        </section>
+      ) : videoId ? (
         <section className="mt-8">
           <VideoNotes resourceId={resource.id} videoId={videoId} title={resource.title} />
         </section>

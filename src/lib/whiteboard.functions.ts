@@ -234,3 +234,33 @@ export const listUserWhiteboardsFn = createServerFn({ method: "GET" })
       };
     }
   });
+
+export const saveWhiteboardToLibraryFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((data: unknown) =>
+    z
+      .object({
+        videoId: z.string().min(1),
+        storyboard: WhiteboardStoryboardSchema,
+      })
+      .parse(data),
+  )
+  .handler(async ({ data, context }) => {
+    try {
+      const { saveWhiteboardVideoToLibrary } = await import(
+        "@/lib/whiteboard-service.server"
+      );
+      const saved = await saveWhiteboardVideoToLibrary({
+        supabase: context.supabase,
+        userId: context.userId,
+        videoId: data.videoId,
+        storyboard: data.storyboard,
+      });
+      return { success: true as const, ...saved };
+    } catch (err) {
+      return {
+        success: false as const,
+        error: err instanceof Error ? err.message : "Failed to save video to Library.",
+      };
+    }
+  });

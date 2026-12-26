@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
-  Check,
+  BookmarkCheck,
+  BookmarkPlus,
   ChevronDown,
   ChevronUp,
   Download,
@@ -28,6 +29,7 @@ import {
   listUserWhiteboardsFn,
   regenerateWhiteboardSceneFn,
   saveWhiteboardStoryboardFn,
+  saveWhiteboardToLibraryFn,
   synthesizeWhiteboardTtsFn,
 } from "@/lib/whiteboard.functions";
 import {
@@ -48,7 +50,7 @@ export const Route = createFileRoute("/_authenticated/videos")({
       {
         name: "description",
         content:
-          "Turn any learning topic into a clean animated whiteboard explainer video.",
+          "Turn any learning topic into a complete animated whiteboard video with voiceover and captions.",
       },
       { property: "og:title", content: "Videos — Remispace" },
     ],
@@ -95,6 +97,7 @@ function WhiteboardVideosPage() {
   const syncTts = useServerFn(synthesizeWhiteboardTtsFn);
   const enqueueRender = useServerFn(enqueueWhiteboardRenderFn);
   const pollStatus = useServerFn(getWhiteboardStatusFn);
+  const saveToLibrary = useServerFn(saveWhiteboardToLibraryFn);
 
   const [topic, setTopic] = useState("");
   const [durationSec, setDurationSec] = useState<number>(40);
@@ -111,6 +114,7 @@ function WhiteboardVideosPage() {
   const [dirty, setDirty] = useState(false);
   const [showEditor, setShowEditor] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
+  const [savedLibraryId, setSavedLibraryId] = useState<string | null>(null);
   const [selectedSceneId, setSelectedSceneId] = useState<string>(
     SAMPLE_WHITEBOARD_STORYBOARD.scenes[0]?.id ?? "",
   );
@@ -191,8 +195,9 @@ function WhiteboardVideosPage() {
       setDraftStoryboard(video.storyboard);
       setSelectedSceneId(video.storyboard.scenes[0]?.id ?? "");
       setDirty(false);
+      setSavedLibraryId(null);
       void queryClient.invalidateQueries({ queryKey: ["whiteboard-videos"] });
-      toast.success("Whiteboard video created.");
+      toast.success("Video ready with voice & visuals.");
     },
     onError: (err) => {
       toast.error(err instanceof Error ? err.message : "Could not generate video.");
@@ -213,7 +218,7 @@ function WhiteboardVideosPage() {
       setDraftStoryboard(video.storyboard);
       setDirty(false);
       void queryClient.invalidateQueries({ queryKey: ["whiteboard-videos"] });
-      toast.success("Saved.");
+      toast.success("Saved & re-synced voice.");
     },
     onError: (err) => {
       toast.error(err instanceof Error ? err.message : "Could not save edits.");
@@ -237,7 +242,7 @@ function WhiteboardVideosPage() {
       setActiveVideo(video);
       setDraftStoryboard(video.storyboard);
       setDirty(false);
-      toast.success("Scene refreshed.");
+      toast.success("Scene refreshed with voice.");
     },
     onError: (err) => {
       toast.error(err instanceof Error ? err.message : "Could not refresh scene.");
@@ -246,12 +251,9 @@ function WhiteboardVideosPage() {
 
   const ttsMutation = useMutation({
     mutationFn: async () => {
-      if (!activeVideo) throw new Error("Generate a video first.");
-      if (dirty) {
-        await saveMutation.mutateAsync(draftStoryboard);
-      }
+      const targetId = activeVideo?.id || draftStoryboard.id;
       const res = await syncTts({
-        data: { videoId: activeVideo.id, fallbackStoryboard: draftStoryboard },
+        data: { videoId: targetId, fallbackStoryboard: draftStoryboard },
       });
       if (!res.success) throw new Error(res.error);
       return res;
@@ -259,10 +261,32 @@ function WhiteboardVideosPage() {
     onSuccess: (res) => {
       setDraftStoryboard(res.storyboard);
       setDirty(false);
-      toast.success("Voiceover synced.");
+      toast.success("Voiceover refreshed.");
     },
     onError: (err) => {
       toast.error(err instanceof Error ? err.message : "Voice synthesis unavailable.");
+    },
+  });
+
+  const libraryMutation = useMutation({
+    mutationFn: async () => {
+      const targetId = activeVideo?.id || draftStoryboard.id;
+      const res = await saveToLibrary({
+        data: {
+          videoId: targetId,
+          storyboard: draftStoryboard,
+        },
+      });
+      if (!res.success) throw new Error(res.error);
+      return res;
+    },
+    onSuccess: (res) => {
+      setSavedLibraryId(res.resourceId);
+      void queryClient.invalidateQueries({ queryKey: ["study-resources"] });
+      toast.success("Saved to your Library.");
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : "Could not add to Library.");
     },
   });
 
@@ -290,11 +314,7 @@ function WhiteboardVideosPage() {
   function updateLocalStoryboard(
     updater: (prev: WhiteboardStoryboard) => WhiteboardStoryboard,
   ) {
-    setDraftStoryboard((prev) => {
-      const next = recomputeStoryboardTiming(updater(prev));
-      delete next.audioUrl;
-      return next;
-    });
+    setDraftStoryboard((prev) => recomputeStoryboardTiming(updater(prev)));
     setDirty(true);
   }
 
@@ -331,6 +351,10 @@ function WhiteboardVideosPage() {
   const claims: FlaggedClaim[] =
     activeVideo?.flaggedClaims ?? draftStoryboard.flaggedClaims ?? [];
 
+  const hasCombinedVoice =
+    draftStoryboard.scenes.some((s) => Boolean(s.audioUrl)) ||
+    Boolean(draftStoryboard.audioUrl);
+
   const isRendering =
     renderMutation.isPending ||
     activeVideo?.status === "queued" ||
@@ -349,7 +373,7 @@ function WhiteboardVideosPage() {
               Videos
             </h1>
             <p className="text-sm text-muted-foreground">
-              Turn any topic into an animated whiteboard explainer.
+              Generate complete whiteboard videos with visuals and voiceover combined.
             </p>
           </div>
         </div>
@@ -385,7 +409,9 @@ function WhiteboardVideosPage() {
             ) : (
               <Sparkles className="h-4 w-4" />
             )}
-            {generateMutation.isPending ? "Creating..." : "Create Video"}
+            {generateMutation.isPending
+              ? "Creating Video & Voice..."
+              : "Create Video"}
           </Button>
         </div>
 
@@ -460,13 +486,19 @@ function WhiteboardVideosPage() {
         </div>
       </form>
 
-      {/* Hero Video Stage */}
+      {/* Hero Combined Video Stage */}
       <div className="flex flex-col gap-3">
-        <div className="flex items-center justify-between px-1">
-          <div className="min-w-0">
+        <div className="flex items-center justify-between gap-2 px-1">
+          <div className="flex min-w-0 items-center gap-2.5">
             <h2 className="truncate text-base font-medium text-foreground sm:text-lg">
               {draftStoryboard.title}
             </h2>
+            {hasCombinedVoice && (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-400">
+                <Volume2 className="h-3 w-3" />
+                Voice included
+              </span>
+            )}
           </div>
           <span className="shrink-0 text-xs text-muted-foreground">
             {draftStoryboard.scenes.length} scenes ·{" "}
@@ -476,26 +508,40 @@ function WhiteboardVideosPage() {
 
         <WhiteboardStudioPlayer storyboard={draftStoryboard} />
 
-        {/* Clean Single Action Bar */}
+        {/* Clean Toolbar: Save to Library + Export MP4 + Edit Scenes */}
         <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-border/70 bg-card/40 px-3.5 py-2.5">
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant={draftStoryboard.audioUrl ? "secondary" : "outline"}
-              disabled={!activeVideo || ttsMutation.isPending}
-              onClick={() => ttsMutation.mutate()}
-              className="gap-1.5 rounded-xl"
-            >
-              {ttsMutation.isPending ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : draftStoryboard.audioUrl ? (
-                <Check className="h-3.5 w-3.5 text-emerald-400" />
-              ) : (
-                <Volume2 className="h-3.5 w-3.5 text-amber-400" />
-              )}
-              {draftStoryboard.audioUrl ? "Voice Synced" : "Add Voice"}
-            </Button>
+            {savedLibraryId ? (
+              <Button
+                asChild
+                size="sm"
+                variant="secondary"
+                className="gap-1.5 rounded-xl text-emerald-400"
+              >
+                <Link
+                  to="/material/$resourceId"
+                  params={{ resourceId: savedLibraryId }}
+                >
+                  <BookmarkCheck className="h-3.5 w-3.5" />
+                  Saved in Library
+                </Link>
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                disabled={libraryMutation.isPending}
+                onClick={() => libraryMutation.mutate()}
+                className="gap-1.5 rounded-xl bg-amber-500 text-zinc-950 hover:bg-amber-400"
+              >
+                {libraryMutation.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <BookmarkPlus className="h-3.5 w-3.5" />
+                )}
+                {libraryMutation.isPending ? "Saving..." : "Save to Library"}
+              </Button>
+            )}
 
             {activeVideo?.status === "ready" && activeVideo.signedDownloadUrl ? (
               <a
@@ -517,12 +563,13 @@ function WhiteboardVideosPage() {
                 className="gap-1.5 rounded-xl border-rose-500/40 text-rose-300"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
-                Retry Export
+                Retry MP4
               </Button>
             ) : (
               <Button
                 type="button"
                 size="sm"
+                variant="outline"
                 disabled={!activeVideo || isRendering}
                 onClick={() => renderMutation.mutate(false)}
                 className="gap-1.5 rounded-xl"
@@ -538,6 +585,24 @@ function WhiteboardVideosPage() {
               </Button>
             )}
 
+            {!hasCombinedVoice && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={ttsMutation.isPending}
+                onClick={() => ttsMutation.mutate()}
+                className="gap-1.5 rounded-xl text-xs text-muted-foreground hover:text-foreground"
+              >
+                {ttsMutation.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Volume2 className="h-3.5 w-3.5" />
+                )}
+                {ttsMutation.isPending ? "Adding voice..." : "Sync Voice"}
+              </Button>
+            )}
+
             {dirty && activeVideo && (
               <Button
                 type="button"
@@ -546,7 +611,7 @@ function WhiteboardVideosPage() {
                 disabled={saveMutation.isPending}
                 className="gap-1.5 rounded-xl bg-amber-500 text-zinc-950 hover:bg-amber-400"
               >
-                {saveMutation.isPending ? "Saving..." : "Save Changes"}
+                {saveMutation.isPending ? "Saving..." : "Apply Edits"}
               </Button>
             )}
           </div>
@@ -609,7 +674,7 @@ function WhiteboardVideosPage() {
           </div>
         )}
 
-        {/* Collapsible Clean Scene Editor (No Schema/Code Jargon) */}
+        {/* Collapsible Clean Scene Editor */}
         {showEditor && (
           <div className="grid grid-cols-1 gap-4 rounded-2xl border border-border/70 bg-card/40 p-4 md:grid-cols-12">
             <div className="space-y-1.5 md:col-span-5">
@@ -717,6 +782,7 @@ function WhiteboardVideosPage() {
                   setDraftStoryboard(item.storyboard);
                   setSelectedSceneId(item.storyboard.scenes[0]?.id ?? "");
                   setDirty(false);
+                  setSavedLibraryId(null);
                 }}
                 className={`rounded-xl border px-3 py-1.5 text-xs transition ${
                   activeVideo?.id === item.id

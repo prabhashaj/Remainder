@@ -20,7 +20,9 @@ import {
 } from "../src/lib/agents/whiteboard-director.server";
 import {
   alignSceneTimingWithWords,
+  buildProportionalWordTimings,
   hashSceneTtsKey,
+  measureMp3DurationMs,
   synthesizeAndSyncStoryboardTts,
 } from "../src/lib/tts-sync.server";
 import { computeStoryboardRenderHash } from "../src/lib/whiteboard-service.server";
@@ -436,5 +438,20 @@ describe("Phase 4: Render hash & production pipeline checks", () => {
     };
     const hashEdited = computeStoryboardRenderHash(edited);
     expect(hashEdited).not.toBe(hashA);
+  });
+
+  test("pure-TS MP3 duration & proportional word timings work without external binaries", async () => {
+    const res = await fetch(
+      "https://translate.google.com/translate_tts?ie=UTF-8&q=Hello%20Remispace&tl=en&client=tw-ob",
+      { headers: { "User-Agent": "Mozilla/5.0" } },
+    );
+    const buf = Buffer.from(await res.arrayBuffer());
+    const ms = measureMp3DurationMs(buf);
+    expect(ms).toBeGreaterThan(400);
+
+    const words = buildProportionalWordTimings("Hello Remispace", ms);
+    expect(words.length).toBe(2);
+    expect(words[0]?.startMs).toBeLessThan(words[1]!.startMs);
+    expect(words[1]?.endMs).toBeLessThanOrEqual(ms);
   });
 });

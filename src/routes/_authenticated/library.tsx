@@ -491,17 +491,28 @@ function LibraryPage() {
 
 function ResourceCard({ resource, onDelete }: { resource: StudyResource; onDelete: () => void }) {
   const kind = resource.kind ?? "note";
-  const video = resource.url ? extractYouTubeId(resource.url) : null;
-  const Icon = video ? Play : KIND_ICONS[kind] ?? FileText;
+  const isWhiteboard =
+    resource.mime_type === "application/vnd.remispace.whiteboard+json";
+  const video = isWhiteboard ? null : resource.url ? extractYouTubeId(resource.url) : null;
+  const Icon = video || isWhiteboard ? Play : KIND_ICONS[kind] ?? FileText;
   const colorClass = KIND_COLORS[kind] ?? "bg-muted text-muted-foreground";
-  const label = KIND_LABELS[kind] ?? kind;
+  const label = isWhiteboard ? "Whiteboard Video" : KIND_LABELS[kind] ?? kind;
   const isImage = kind === "image" && resource.storage_path;
 
   return (
     <article className="card-soft group relative flex flex-col overflow-hidden transition-all hover:shadow-lift">
       {/* Preview area */}
       <div className="relative aspect-[4/3] overflow-hidden rounded-t-2xl bg-muted/30">
-        {video ? (
+        {isWhiteboard ? (
+          <div className="relative flex size-full flex-col items-center justify-center bg-[#09090b] p-4 text-center">
+            <div className="flex size-12 items-center justify-center rounded-full bg-amber-500/20 text-amber-400 shadow-lg transition-transform group-hover:scale-110">
+              <Play className="size-5 fill-current ml-0.5" />
+            </div>
+            <span className="mt-2.5 line-clamp-2 text-xs font-medium text-zinc-300">
+              {resource.title}
+            </span>
+          </div>
+        ) : video ? (
           <div className="relative size-full bg-black">
             <img
               src={getYouTubeThumbnailUrl(video, "hq")}

@@ -89,6 +89,9 @@ const WhiteboardSceneView: React.FC<{
         </div>
       </div>
 
+      {/* Per-scene audio stays 100% locked to its Sequence after edits/reordering */}
+      {scene.audioUrl ? <Audio src={scene.audioUrl} /> : null}
+
       {/* Anti-overlap hand-drawn whiteboard elements */}
       {scene.elements.map((el) => (
         <WhiteboardBoxElement
@@ -163,7 +166,9 @@ export const WhiteboardVideo: React.FC<WhiteboardStoryboard> = (props) => {
         }}
       />
 
-      {props.audioUrl ? <Audio src={props.audioUrl} /> : null}
+      {!props.scenes.some((s) => Boolean(s.audioUrl)) && props.audioUrl ? (
+        <Audio src={props.audioUrl} />
+      ) : null}
 
       {props.scenes.map((scene, index) => {
         const fromFrame = Math.max(0, Math.round((scene.startMs / 1000) * fps));
