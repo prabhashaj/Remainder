@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
@@ -111,6 +112,46 @@ async function buildSignedDownloadUrl(
   }
 }
 
+function isMissingWhiteboardTableError(err: { message?: string; code?: string } | null | undefined): boolean {
+  if (!err) return false;
+  const msg = (err.message || "").toLowerCase();
+  return (
+    err.code === "PGRST205" ||
+    err.code === "42P01" ||
+    msg.includes("schema cache") ||
+    msg.includes("whiteboard_videos") && msg.includes("could not find") ||
+    msg.includes("does not exist")
+  );
+}
+
+function getFallbackStorePath(userId: string, videoId: string): string {
+  const dir = path.join(os.tmpdir(), "remispace-wb-store", userId);
+  fs.mkdirSync(dir, { recursive: true });
+  return path.join(dir, `${videoId}.json`);
+}
+
+function writeFallbackSummary(userId: string, summary: WhiteboardVideoSummary): void {
+  try {
+    fs.writeFileSync(
+      getFallbackStorePath(userId, summary.id),
+      JSON.stringify(summary),
+      "utf-8",
+    );
+  } catch {
+    // Ignore read-only serverless /tmp edge cases
+  }
+}
+
+function readFallbackSummary(userId: string, videoId: string): WhiteboardVideoSummary | null {
+  try {
+    const file = getFallbackStorePath(userId, videoId);
+    if (!fs.existsSync(file)) return null;
+    return JSON.parse(fs.readFileSync(file, "utf-8")) as WhiteboardVideoSummary;
+  } catch {
+    return null;
+  }
+}
+
 function toSummary(
   row: Database["public"]["Tables"]["whiteboard_videos"]["Row"],
   signedUrl: string | null,
@@ -194,6 +235,30 @@ export async function createDynamicWhiteboardDraft(params: {
     .single();
 
   if (error || !inserted) {
+    if (isMissingWhiteboardTableError(error)) {
+      const nowIso = new Date().toISOString();
+      const summary: WhiteboardVideoSummary = {
+        id: crypto.randomUUID(),
+        topic: params.topic,
+        title: storyboard.title,
+        durationSec: params.durationSec,
+        tone: params.tone,
+        language: params.language,
+        voice: params.voice,
+        status: "draft",
+        progress: 0,
+        durationSeconds: null,
+        errorMessage: null,
+        attemptCount: 0,
+        signedDownloadUrl: null,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        storyboard: stripAudioUrlsForStorage(storyboard),
+        flaggedClaims: storyboard.flaggedClaims,
+      };
+      writeFallbackSummary(userId, summary);
+      return summary;
+    }
     throw new Error(error?.message || "Failed to save whiteboard storyboard.");
   }
 
@@ -241,6 +306,31 @@ export async function saveEditedStoryboard(params: {
     .single();
 
   if (error || !updated) {
+    if (isMissingWhiteboardTableError(error)) {
+      const existing = readFallbackSummary(userId, videoId);
+      const nowIso = new Date().toISOString();
+      const summary: WhiteboardVideoSummary = {
+        id: videoId,
+        topic: existing?.topic ?? cleaned.topic,
+        title: cleaned.title,
+        durationSec: existing?.durationSec ?? Math.round(cleaned.totalDurationMs / 1000),
+        tone: cleaned.tone,
+        language: cleaned.language,
+        voice: cleaned.voice,
+        status: "draft",
+        progress: 0,
+        durationSeconds: null,
+        errorMessage: null,
+        attemptCount: existing?.attemptCount ?? 0,
+        signedDownloadUrl: null,
+        createdAt: existing?.createdAt ?? nowIso,
+        updatedAt: nowIso,
+        storyboard: cleaned,
+        flaggedClaims: cleaned.flaggedClaims,
+      };
+      writeFallbackSummary(userId, summary);
+      return summary;
+    }
     throw new Error(error?.message || "Failed to update storyboard (unauthorized or missing).");
   }
 
@@ -253,8 +343,9 @@ export async function regenerateSingleSceneForUser(params: {
   videoId: string;
   sceneId: string;
   instruction?: string;
+  fallbackStoryboard?: WhiteboardStoryboard;
 }): Promise<WhiteboardVideoSummary> {
-  const { supabase, userId, videoId, sceneId, instruction } = params;
+  const { supabase, userId, videoId, sceneId, instruction, fallbackStoryboard } = params;
   await checkRateLimit(supabase, userId, "whiteboard_scene_regen", 25, 60);
 
   const { data: row, error } = await supabase
@@ -264,11 +355,18 @@ export async function regenerateSingleSceneForUser(params: {
     .eq("user_id", userId)
     .single();
 
-  if (error || !row) {
+  let currentStoryboard: WhiteboardStoryboard | null = null;
+  if (row) {
+    currentStoryboard = WhiteboardStoryboardSchema.parse(row.storyboard_json);
+  } else if (isMissingWhiteboardTableError(error)) {
+    currentStoryboard =
+      fallbackStoryboard ?? readFallbackSummary(userId, videoId)?.storyboard ?? null;
+  }
+
+  if (!currentStoryboard) {
     throw new Error("Whiteboard project not found or access denied.");
   }
 
-  const currentStoryboard = WhiteboardStoryboardSchema.parse(row.storyboard_json);
   const regenerated = await regenerateWhiteboardScene({
     storyboard: currentStoryboard,
     sceneId,
@@ -287,12 +385,13 @@ export async function synthesizePreviewVoiceoverForUser(params: {
   supabase: SupabaseClient<Database>;
   userId: string;
   videoId: string;
+  fallbackStoryboard?: WhiteboardStoryboard;
 }): Promise<{
   storyboard: WhiteboardStoryboard;
   cacheHits: number;
   synthesizedCount: number;
 }> {
-  const { supabase, userId, videoId } = params;
+  const { supabase, userId, videoId, fallbackStoryboard } = params;
   await checkRateLimit(supabase, userId, "whiteboard_tts_preview", 30, 60);
 
   const { data: row, error } = await supabase
@@ -302,25 +401,38 @@ export async function synthesizePreviewVoiceoverForUser(params: {
     .eq("user_id", userId)
     .single();
 
-  if (error || !row) {
+  let sb: WhiteboardStoryboard | null = null;
+  if (row) {
+    sb = WhiteboardStoryboardSchema.parse(row.storyboard_json);
+  } else if (isMissingWhiteboardTableError(error)) {
+    sb = fallbackStoryboard ?? readFallbackSummary(userId, videoId)?.storyboard ?? null;
+  }
+
+  if (!sb) {
     throw new Error("Whiteboard project not found or access denied.");
   }
 
-  const sb = WhiteboardStoryboardSchema.parse(row.storyboard_json);
   const ttsResult = await synthesizeAndSyncStoryboardTts(sb, {
     includeDataUrlAudio: true,
   });
 
   const persisted = stripAudioUrlsForStorage(ttsResult.storyboard);
-  await supabase
-    .from("whiteboard_videos")
-    .update({
-      storyboard_json: persisted as unknown as Json,
-      render_hash: computeStoryboardRenderHash(persisted),
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", videoId)
-    .eq("user_id", userId);
+  if (row) {
+    await supabase
+      .from("whiteboard_videos")
+      .update({
+        storyboard_json: persisted as unknown as Json,
+        render_hash: computeStoryboardRenderHash(persisted),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", videoId)
+      .eq("user_id", userId);
+  } else {
+    const existing = readFallbackSummary(userId, videoId);
+    if (existing) {
+      writeFallbackSummary(userId, { ...existing, storyboard: persisted });
+    }
+  }
 
   return {
     storyboard: ttsResult.storyboard,
@@ -363,6 +475,12 @@ export async function enqueueWhiteboardMp4Render(params: {
     .eq("id", videoId)
     .eq("user_id", userId)
     .single();
+
+  if (isMissingWhiteboardTableError(error)) {
+    throw new Error(
+      "MP4 cloud export is waiting on your Supabase database setup (run migration 20261226000000_whiteboard_videos.sql). You can preview and add voice right now.",
+    );
+  }
 
   if (error || !row) {
     throw new Error("Whiteboard project not found or access denied.");
@@ -469,6 +587,11 @@ export async function getUserWhiteboardStatus(params: {
     .eq("user_id", params.userId)
     .single();
 
+  if (isMissingWhiteboardTableError(error)) {
+    const fallback = readFallbackSummary(params.userId, params.videoId);
+    if (fallback) return fallback;
+  }
+
   if (error || !row) {
     throw new Error("Whiteboard project not found or access denied.");
   }
@@ -498,6 +621,32 @@ export async function listUserWhiteboardsAndQuota(params: {
       .limit(12),
     getUserDailyLimits(supabase, userId),
   ]);
+
+  if (isMissingWhiteboardTableError(rowsRes.error)) {
+    try {
+      const dir = path.join(os.tmpdir(), "remispace-wb-store", userId);
+      if (fs.existsSync(dir)) {
+        const files = fs.readdirSync(dir).filter((f) => f.endsWith(".json"));
+        const fallbackItems = files
+          .map((f) => {
+            try {
+              return JSON.parse(
+                fs.readFileSync(path.join(dir, f), "utf-8"),
+              ) as WhiteboardVideoSummary;
+            } catch {
+              return null;
+            }
+          })
+          .filter((x): x is WhiteboardVideoSummary => x !== null)
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+          .slice(0, 12);
+        return { items: fallbackItems, limits: quota };
+      }
+    } catch {
+      // Ignore fallback read errors
+    }
+    return { items: [], limits: quota };
+  }
 
   const rows = rowsRes.data ?? [];
   const items = await Promise.all(

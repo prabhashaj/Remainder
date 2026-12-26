@@ -95,6 +95,7 @@ export const regenerateWhiteboardSceneFn = createServerFn({ method: "POST" })
         videoId: z.string().uuid(),
         sceneId: z.string().min(1),
         instruction: z.string().max(240).optional(),
+        fallbackStoryboard: WhiteboardStoryboardSchema.optional(),
       })
       .parse(data),
   )
@@ -110,6 +111,9 @@ export const regenerateWhiteboardSceneFn = createServerFn({ method: "POST" })
         sceneId: data.sceneId,
         ...(data.instruction?.trim()
           ? { instruction: data.instruction.trim() }
+          : {}),
+        ...(data.fallbackStoryboard
+          ? { fallbackStoryboard: data.fallbackStoryboard }
           : {}),
       });
       return { success: true as const, video };
@@ -127,6 +131,7 @@ export const synthesizeWhiteboardTtsFn = createServerFn({ method: "POST" })
     z
       .object({
         videoId: z.string().uuid(),
+        fallbackStoryboard: WhiteboardStoryboardSchema.optional(),
       })
       .parse(data),
   )
@@ -139,6 +144,9 @@ export const synthesizeWhiteboardTtsFn = createServerFn({ method: "POST" })
         supabase: context.supabase,
         userId: context.userId,
         videoId: data.videoId,
+        ...(data.fallbackStoryboard
+          ? { fallbackStoryboard: data.fallbackStoryboard }
+          : {}),
       });
       return { success: true as const, ...result };
     } catch (err) {

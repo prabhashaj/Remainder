@@ -206,14 +206,14 @@ export interface WhiteboardVoicePreset {
 }
 
 export const WHITEBOARD_VOICE_PRESETS: WhiteboardVoicePreset[] = [
-  { id: "en-US-AndrewNeural", label: "Andrew (English US · Warm)", language: "en" },
-  { id: "en-US-AriaNeural", label: "Aria (English US · Crisp)", language: "en" },
-  { id: "en-GB-RyanNeural", label: "Ryan (English UK · Clear)", language: "en" },
-  { id: "hi-IN-MadhurNeural", label: "Madhur (Hindi · Natural)", language: "hi" },
-  { id: "es-ES-AlvaroNeural", label: "Alvaro (Spanish · Clear)", language: "es" },
-  { id: "fr-FR-HenriNeural", label: "Henri (French · Warm)", language: "fr" },
-  { id: "de-DE-ConradNeural", label: "Conrad (German · Clear)", language: "de" },
-  { id: "ja-JP-KeitaNeural", label: "Keita (Japanese · Clear)", language: "ja" },
+  { id: "en-US-AndrewNeural", label: "Andrew (US)", language: "en" },
+  { id: "en-US-AriaNeural", label: "Aria (US)", language: "en" },
+  { id: "en-GB-RyanNeural", label: "Ryan (UK)", language: "en" },
+  { id: "hi-IN-MadhurNeural", label: "Madhur (Hindi)", language: "hi" },
+  { id: "es-ES-AlvaroNeural", label: "Alvaro (Spanish)", language: "es" },
+  { id: "fr-FR-HenriNeural", label: "Henri (French)", language: "fr" },
+  { id: "de-DE-ConradNeural", label: "Conrad (German)", language: "de" },
+  { id: "ja-JP-KeitaNeural", label: "Keita (Japanese)", language: "ja" },
 ];
 
 export const DEFAULT_WHITEBOARD_PALETTE: [string, string, string] = [
