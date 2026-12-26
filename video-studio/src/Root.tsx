@@ -2,12 +2,19 @@ import React from "react";
 import { Composition } from "remotion";
 
 import { CourseExplainerVideo } from "../../src/components/remotion/CourseExplainerVideo";
+import { WhiteboardVideo } from "../../src/components/remotion/WhiteboardVideo";
 import {
   VIDEO_FPS,
   VIDEO_HEIGHT,
   VIDEO_WIDTH,
   type StudioVideoProps,
 } from "../../src/lib/course-reel-schema";
+import {
+  SAMPLE_WHITEBOARD_STORYBOARD,
+  WB_FPS,
+  WB_HEIGHT,
+  WB_WIDTH,
+} from "../../src/lib/whiteboard-schema";
 
 const DEFAULT_SAMPLE_PROPS: StudioVideoProps = {
   title: "How K-Means Discovers Hidden Clusters",
@@ -86,26 +93,51 @@ const DEFAULT_SAMPLE_PROPS: StudioVideoProps = {
 
 export const RemotionRoot: React.FC = () => {
   return (
-    <Composition
-      id="CourseExplainer"
-      component={CourseExplainerVideo}
-      durationInFrames={540}
-      fps={VIDEO_FPS}
-      width={VIDEO_WIDTH}
-      height={VIDEO_HEIGHT}
-      defaultProps={DEFAULT_SAMPLE_PROPS}
-      calculateMetadata={({ props }) => {
-        const frames = Math.max(
-          90,
-          Math.ceil((props.totalDurationMs / 1000) * VIDEO_FPS),
-        );
-        return {
-          durationInFrames: frames,
-          fps: VIDEO_FPS,
-          width: VIDEO_WIDTH,
-          height: VIDEO_HEIGHT,
-        };
-      }}
-    />
+    <>
+      <Composition
+        id="CourseExplainer"
+        component={CourseExplainerVideo}
+        durationInFrames={540}
+        fps={VIDEO_FPS}
+        width={VIDEO_WIDTH}
+        height={VIDEO_HEIGHT}
+        defaultProps={DEFAULT_SAMPLE_PROPS}
+        calculateMetadata={({ props }) => {
+          const frames = Math.max(
+            90,
+            Math.ceil((props.totalDurationMs / 1000) * VIDEO_FPS),
+          );
+          return {
+            durationInFrames: frames,
+            fps: VIDEO_FPS,
+            width: VIDEO_WIDTH,
+            height: VIDEO_HEIGHT,
+          };
+        }}
+      />
+      <Composition
+        id="WhiteboardExplainer"
+        component={WhiteboardVideo}
+        durationInFrames={Math.ceil(
+          (SAMPLE_WHITEBOARD_STORYBOARD.totalDurationMs / 1000) * WB_FPS,
+        )}
+        fps={WB_FPS}
+        width={WB_WIDTH}
+        height={WB_HEIGHT}
+        defaultProps={SAMPLE_WHITEBOARD_STORYBOARD}
+        calculateMetadata={({ props }) => {
+          const frames = Math.max(
+            60,
+            Math.ceil((props.totalDurationMs / 1000) * WB_FPS),
+          );
+          return {
+            durationInFrames: frames,
+            fps: WB_FPS,
+            width: WB_WIDTH,
+            height: WB_HEIGHT,
+          };
+        }}
+      />
+    </>
   );
 };

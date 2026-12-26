@@ -1252,6 +1252,72 @@ export type Database = {
           },
         ];
       };
+      whiteboard_videos: {
+        Row: {
+          attempt_count: number;
+          created_at: string;
+          duration_sec: number;
+          duration_seconds: number | null;
+          error_message: string | null;
+          flagged_claims: Json;
+          id: string;
+          language: string;
+          progress: number;
+          render_hash: string | null;
+          status: string;
+          storage_path: string | null;
+          storyboard_json: Json;
+          title: string;
+          tone: string;
+          topic: string;
+          updated_at: string;
+          user_id: string;
+          voice: string;
+        };
+        Insert: {
+          attempt_count?: number;
+          created_at?: string;
+          duration_sec?: number;
+          duration_seconds?: number | null;
+          error_message?: string | null;
+          flagged_claims?: Json;
+          id?: string;
+          language?: string;
+          progress?: number;
+          render_hash?: string | null;
+          status?: string;
+          storage_path?: string | null;
+          storyboard_json: Json;
+          title: string;
+          tone?: string;
+          topic: string;
+          updated_at?: string;
+          user_id: string;
+          voice?: string;
+        };
+        Update: {
+          attempt_count?: number;
+          created_at?: string;
+          duration_sec?: number;
+          duration_seconds?: number | null;
+          error_message?: string | null;
+          flagged_claims?: Json;
+          id?: string;
+          language?: string;
+          progress?: number;
+          render_hash?: string | null;
+          status?: string;
+          storage_path?: string | null;
+          storyboard_json?: Json;
+          title?: string;
+          tone?: string;
+          topic?: string;
+          updated_at?: string;
+          user_id?: string;
+          voice?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;

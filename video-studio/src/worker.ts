@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { loadWorkspaceEnv, renderLessonToMp4 } from "./render-lesson";
+import { processWhiteboardJob } from "./cli-render-whiteboard";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -144,20 +145,27 @@ async function main() {
   }
 
   const supabase = createClient<any>(url, serviceKey);
-  console.log("[Video Worker] Polling background_jobs for render_lesson_video...");
+  console.log(
+    "[Video Worker] Polling background_jobs for render_lesson_video & render_whiteboard_video...",
+  );
 
   while (true) {
     try {
       const { data: jobs, error } = await supabase
         .from("background_jobs")
-        .select("id, user_id, resource_id")
-        .eq("job_type", "render_lesson_video")
+        .select("id, user_id, resource_id, job_type")
+        .in("job_type", ["render_lesson_video", "render_whiteboard_video"])
         .eq("status", "pending")
         .order("created_at", { ascending: true })
         .limit(1);
 
       if (!error && jobs && jobs.length > 0 && jobs[0]) {
-        await processOneJob(supabase, jobs[0]);
+        const job = jobs[0];
+        if (job.job_type === "render_whiteboard_video") {
+          await processWhiteboardJob(supabase, job);
+        } else {
+          await processOneJob(supabase, job);
+        }
       }
     } catch (err) {
       console.error("[Video Worker] Poll error:", err);

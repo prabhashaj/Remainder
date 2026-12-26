@@ -1,428 +1,943 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
-  ChevronDown,
-  ChevronUp,
-  Clock,
-  Layers,
-  Play,
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  CheckCircle2,
+  Download,
+  Film,
+  Loader2,
+  Palette,
+  RefreshCw,
+  Save,
   Sparkles,
-  Trash2,
-  Video,
+  Volume2,
+  Wand2,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import { StudioVideoPlayer } from "@/components/studio-video-player";
 import { Button } from "@/components/ui/button";
-import { generateStudioVideo } from "@/lib/course-reel.functions";
-import { normalizeStudioVideoProps, type StudioVideoProps } from "@/lib/course-reel-schema";
+import { WhiteboardStudioPlayer } from "@/components/whiteboard-player";
+import {
+  enqueueWhiteboardRenderFn,
+  generateWhiteboardDraftFn,
+  getWhiteboardStatusFn,
+  listUserWhiteboardsFn,
+  regenerateWhiteboardSceneFn,
+  saveWhiteboardStoryboardFn,
+  synthesizeWhiteboardTtsFn,
+} from "@/lib/whiteboard.functions";
+import {
+  SAMPLE_WHITEBOARD_STORYBOARD,
+  WHITEBOARD_VOICE_PRESETS,
+  recomputeStoryboardTiming,
+  type FlaggedClaim,
+  type WhiteboardElement,
+  type WhiteboardScene,
+  type WhiteboardStoryboard,
+  type WhiteboardTone,
+} from "@/lib/whiteboard-schema";
+import type { WhiteboardVideoSummary } from "@/lib/whiteboard-service.server";
 
 export const Route = createFileRoute("/_authenticated/videos")({
   head: () => ({
     meta: [
-      { title: "Videos Studio — Remispace" },
+      { title: "Whiteboard Video Studio — Remispace" },
       {
         name: "description",
         content:
-          "Generate interactive animated explainer videos for any concept, topic, or study note.",
+          "Generate horizontal 16:9 hand-drawn whiteboard explainer videos with per-scene editing, synced voiceover, and MP4 export.",
       },
-      { property: "og:title", content: "Videos Studio — Remispace" },
-      {
-        property: "og:description",
-        content: "Turn any learning topic into a custom animated visual explainer.",
-      },
+      { property: "og:title", content: "Whiteboard Video Studio — Remispace" },
     ],
   }),
-  component: VideosStudioPage,
+  component: WhiteboardVideosPage,
 });
 
-type DepthPreset = "intuition" | "deep_dive" | "exam_prep";
-
-type SavedStudioVideo = {
-  id: string;
-  topic: string;
-  depth: DepthPreset;
-  createdAt: string;
-  props: StudioVideoProps;
-};
-
-const STUDIO_HISTORY_KEY = "remispace:studio-videos:v1";
-
-const DEPTH_OPTIONS: Array<{ value: DepthPreset; label: string; hint: string }> = [
-  { value: "intuition", label: "Intuition First", hint: "Mental models & clear visual flow" },
-  { value: "deep_dive", label: "Deep Architecture", hint: "Internals, bottlenecks & tradeoffs" },
-  { value: "exam_prep", label: "Exam & Interview", hint: "Key distinctions & crisp recall" },
-];
-
-const QUICK_PROMPTS = [
-  "K-Means Clustering Intuition",
-  "How Transformer Attention Works",
-  "LSM Trees vs B-Trees",
-  "Gradient Descent & Loss Valleys",
+const DURATION_OPTIONS = [
+  { value: 20, label: "20s (Quick Hook)" },
+  { value: 35, label: "35s (Concept Explainer)" },
+  { value: 50, label: "50s (Deep Breakdown)" },
+  { value: 75, label: "75s (Full Mini-Lesson)" },
 ] as const;
 
-function readSavedVideos(): SavedStudioVideo[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(STUDIO_HISTORY_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    const valid: SavedStudioVideo[] = [];
-    for (const item of parsed) {
-      if (!item || typeof item !== "object") continue;
-      const rec = item as Partial<SavedStudioVideo>;
-      const normalized = normalizeStudioVideoProps(rec.props, rec.topic || "Explainer");
-      if (!normalized || !rec.id || !rec.topic) continue;
-      valid.push({
-        id: rec.id,
-        topic: rec.topic,
-        depth: rec.depth ?? "intuition",
-        createdAt: rec.createdAt ?? new Date().toISOString(),
-        props: normalized,
-      });
-    }
-    return valid;
-  } catch {
-    return [];
+const TONE_OPTIONS: Array<{ value: WhiteboardTone; label: string }> = [
+  { value: "clear", label: "Clear & Practical" },
+  { value: "energetic", label: "Energetic & Fast" },
+  { value: "storytelling", label: "Storytelling" },
+  { value: "academic", label: "Academic Rigor" },
+];
+
+const LANGUAGE_OPTIONS = [
+  { value: "en", label: "English" },
+  { value: "hi", label: "Hindi" },
+  { value: "es", label: "Spanish" },
+  { value: "fr", label: "French" },
+  { value: "de", label: "German" },
+  { value: "ja", label: "Japanese" },
+] as const;
+
+const QUICK_TOPICS = [
+  "How Vector Embeddings Store Meaning",
+  "Why Quicksort Beats Bubble Sort",
+  "How HTTPS & TLS Handshakes Protect Data",
+  "Transformer Self-Attention Visually Explained",
+] as const;
+
+function elementSummaryLabel(el: WhiteboardElement): string {
+  switch (el.kind) {
+    case "box":
+      return el.title;
+    case "big_text":
+      return el.text;
+    case "code_card":
+      return `${el.title} (${el.language})`;
+    case "bullet_list":
+      return el.title || `${el.items.length} bullets`;
+    case "flow_diagram":
+      return `${el.nodes.length}-step flow`;
+    case "stick_figure":
+      return el.label || `Stick figure (${el.pose})`;
+    case "robot":
+      return el.label || `Robot (${el.mood})`;
+    case "arrow":
+      return el.label || "Connector arrow";
+    case "cross":
+      return el.label || "Cross icon";
+    case "checkmark":
+      return el.label || "Checkmark icon";
   }
 }
 
-function writeSavedVideos(items: SavedStudioVideo[]) {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(STUDIO_HISTORY_KEY, JSON.stringify(items.slice(0, 12)));
-  } catch {
-    // Ignore quota limits
-  }
-}
+function WhiteboardVideosPage() {
+  const queryClient = useQueryClient();
 
-function VideosStudioPage() {
-  const runGenerateVideo = useServerFn(generateStudioVideo);
+  const listVideos = useServerFn(listUserWhiteboardsFn);
+  const generateDraft = useServerFn(generateWhiteboardDraftFn);
+  const saveStoryboard = useServerFn(saveWhiteboardStoryboardFn);
+  const regenScene = useServerFn(regenerateWhiteboardSceneFn);
+  const syncTts = useServerFn(synthesizeWhiteboardTtsFn);
+  const enqueueRender = useServerFn(enqueueWhiteboardRenderFn);
+  const pollStatus = useServerFn(getWhiteboardStatusFn);
 
+  // Input form state
   const [topic, setTopic] = useState("");
-  const [focus, setFocus] = useState("");
-  const [notes, setNotes] = useState("");
-  const [depth, setDepth] = useState<DepthPreset>("intuition");
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [durationSec, setDurationSec] = useState<number>(35);
+  const [tone, setTone] = useState<WhiteboardTone>("clear");
+  const [language, setLanguage] = useState<string>("en");
+  const [voice, setVoice] = useState<string>("en-US-AndrewNeural");
+  const [focusNotes, setFocusNotes] = useState("");
 
-  const [savedVideos, setSavedVideos] = useState<SavedStudioVideo[]>([]);
-  const [activeVideo, setActiveVideo] = useState<SavedStudioVideo | null>(null);
+  // Active workspace project state
+  const [activeVideo, setActiveVideo] = useState<WhiteboardVideoSummary | null>(
+    null,
+  );
+  const [draftStoryboard, setDraftStoryboard] = useState<WhiteboardStoryboard>(
+    SAMPLE_WHITEBOARD_STORYBOARD,
+  );
+  const [dirty, setDirty] = useState(false);
+  const [selectedSceneId, setSelectedSceneId] = useState<string>(
+    SAMPLE_WHITEBOARD_STORYBOARD.scenes[0]?.id ?? "",
+  );
+  const [sceneRegenNote, setSceneRegenNote] = useState<Record<string, string>>({});
 
+  // Sync voice selection cleanly when language changes
   useEffect(() => {
-    const loaded = readSavedVideos();
-    setSavedVideos(loaded);
-    if (loaded.length > 0 && loaded[0]) {
-      setActiveVideo(loaded[0]);
+    const match = WHITEBOARD_VOICE_PRESETS.find((v) => v.language === language);
+    if (match && !WHITEBOARD_VOICE_PRESETS.some((v) => v.id === voice && v.language === language)) {
+      setVoice(match.id);
     }
-  }, []);
+  }, [language, voice]);
 
-  const generate = useMutation({
-    mutationFn: async (opts: {
-      topic: string;
-      focus?: string;
-      depth: DepthPreset;
-      notes?: string;
-      force?: boolean;
-    }) => {
-      const timeoutPromise = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("Generation timed out. Please try again.")), 30000),
-      );
-      const res = await Promise.race([
-        runGenerateVideo({
-          data: {
-            topic: opts.topic,
-            depth: opts.depth,
-            ...(opts.focus?.trim() ? { focus: opts.focus.trim() } : {}),
-            ...(opts.notes?.trim() ? { notes: opts.notes.trim() } : {}),
-            force: opts.force ?? false,
-          },
-        }),
-        timeoutPromise,
-      ]);
+  // Fetch user's private whiteboard history & limits
+  const historyQuery = useQuery({
+    queryKey: ["whiteboard-videos"],
+    queryFn: () => listVideos({}),
+  });
 
-      if (!res.success || !res.reel) {
-        throw new Error(res.error || "Could not generate video for this topic.");
+  // Auto-select latest saved project once loaded if still showing initial sample
+  useEffect(() => {
+    const first = historyQuery.data?.items?.[0];
+    if (first && !activeVideo) {
+      setActiveVideo(first);
+      setDraftStoryboard(first.storyboard);
+      setSelectedSceneId(first.storyboard.scenes[0]?.id ?? "");
+      setDirty(false);
+    }
+  }, [historyQuery.data, activeVideo]);
+
+  // Poll render status while activeVideo is queued or rendering
+  useEffect(() => {
+    if (
+      !activeVideo ||
+      (activeVideo.status !== "queued" && activeVideo.status !== "rendering")
+    ) {
+      return;
+    }
+
+    const timer = window.setInterval(async () => {
+      try {
+        const res = await pollStatus({ data: { videoId: activeVideo.id } });
+        if (res.success && res.video) {
+          setActiveVideo(res.video);
+          if (res.video.status === "ready") {
+            toast.success("Whiteboard MP4 rendered cleanly!");
+            void queryClient.invalidateQueries({ queryKey: ["whiteboard-videos"] });
+          } else if (res.video.status === "failed") {
+            toast.error(res.video.errorMessage || "MP4 render failed.");
+          }
+        }
+      } catch {
+        // Silent retry next interval
       }
-      const normalized = normalizeStudioVideoProps(res.reel, opts.topic) ?? res.reel;
-      return { props: normalized, opts };
-    },
-    onSuccess: ({ props, opts }) => {
-      const entry: SavedStudioVideo = {
-        id: `${Date.now()}`,
-        topic: opts.topic.trim(),
-        depth: opts.depth,
-        createdAt: new Date().toISOString(),
-        props,
-      };
-      setActiveVideo(entry);
-      setSavedVideos((prev) => {
-        const filtered = prev.filter(
-          (v) =>
-            !(
-              v.topic.toLowerCase() === entry.topic.toLowerCase() &&
-              v.depth === entry.depth
-            ),
-        );
-        const next = [entry, ...filtered].slice(0, 12);
-        writeSavedVideos(next);
-        return next;
+    }, 2500);
+
+    return () => window.clearInterval(timer);
+  }, [activeVideo, pollStatus, queryClient]);
+
+  const generateMutation = useMutation({
+    mutationFn: async () => {
+      const res = await generateDraft({
+        data: {
+          topic: topic.trim(),
+          durationSec,
+          tone,
+          language,
+          voice,
+          ...(focusNotes.trim() ? { focusNotes: focusNotes.trim() } : {}),
+        },
       });
-      toast.success("Video ready to watch!");
+      if (!res.success) {
+        throw new Error(res.error);
+      }
+      return res.video;
+    },
+    onSuccess: (video) => {
+      setActiveVideo(video);
+      setDraftStoryboard(video.storyboard);
+      setSelectedSceneId(video.storyboard.scenes[0]?.id ?? "");
+      setDirty(false);
+      void queryClient.invalidateQueries({ queryKey: ["whiteboard-videos"] });
+      toast.success("Fresh dynamic whiteboard storyboard created!");
     },
     onError: (err) => {
-      toast.error(err instanceof Error ? err.message : "Failed to generate video.");
+      toast.error(err instanceof Error ? err.message : "Failed to generate storyboard.");
     },
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleanTopic = topic.trim();
-    if (cleanTopic.length < 2) {
-      toast.error("Enter a topic or concept to generate a video.");
-      return;
-    }
-    generate.mutate({ topic: cleanTopic, focus, depth, notes, force: false });
-  };
+  const saveMutation = useMutation({
+    mutationFn: async (sb: WhiteboardStoryboard) => {
+      if (!activeVideo) throw new Error("Generate a storyboard first.");
+      const res = await saveStoryboard({
+        data: { videoId: activeVideo.id, storyboard: sb },
+      });
+      if (!res.success) throw new Error(res.error);
+      return res.video;
+    },
+    onSuccess: (video) => {
+      setActiveVideo(video);
+      setDraftStoryboard(video.storyboard);
+      setDirty(false);
+      void queryClient.invalidateQueries({ queryKey: ["whiteboard-videos"] });
+      toast.success("Storyboard changes saved.");
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : "Could not save edits.");
+    },
+  });
 
-  const handleDeleteSaved = (id: string) => {
-    setSavedVideos((prev) => {
-      const next = prev.filter((v) => v.id !== id);
-      writeSavedVideos(next);
-      if (activeVideo?.id === id) {
-        setActiveVideo(next[0] ?? null);
+  const regenSceneMutation = useMutation({
+    mutationFn: async ({ sceneId }: { sceneId: string }) => {
+      if (!activeVideo) throw new Error("Generate a storyboard first.");
+      if (dirty) {
+        await saveMutation.mutateAsync(draftStoryboard);
       }
+      const res = await regenScene({
+        data: {
+          videoId: activeVideo.id,
+          sceneId,
+          ...(sceneRegenNote[sceneId]?.trim()
+            ? { instruction: sceneRegenNote[sceneId]!.trim() }
+            : {}),
+        },
+      });
+      if (!res.success) throw new Error(res.error);
+      return res.video;
+    },
+    onSuccess: (video) => {
+      setActiveVideo(video);
+      setDraftStoryboard(video.storyboard);
+      setDirty(false);
+      toast.success("Scene regenerated with fresh visuals!");
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : "Failed to regenerate scene.");
+    },
+  });
+
+  const ttsMutation = useMutation({
+    mutationFn: async () => {
+      if (!activeVideo) throw new Error("Generate a storyboard first.");
+      if (dirty) {
+        await saveMutation.mutateAsync(draftStoryboard);
+      }
+      const res = await syncTts({ data: { videoId: activeVideo.id } });
+      if (!res.success) throw new Error(res.error);
+      return res;
+    },
+    onSuccess: (res) => {
+      setDraftStoryboard(res.storyboard);
+      setDirty(false);
+      toast.success(
+        `Voiceover synced! (${res.synthesizedCount} generated, ${res.cacheHits} cached)`,
+      );
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : "TTS voice synthesis failed.");
+    },
+  });
+
+  const renderMutation = useMutation({
+    mutationFn: async (forceRerender = false) => {
+      if (!activeVideo) throw new Error("Generate a storyboard first.");
+      if (dirty) {
+        await saveMutation.mutateAsync(draftStoryboard);
+      }
+      const res = await enqueueRender({
+        data: { videoId: activeVideo.id, forceRerender },
+      });
+      if (!res.success) throw new Error(res.error);
+      return res.video;
+    },
+    onSuccess: (video) => {
+      setActiveVideo(video);
+      void queryClient.invalidateQueries({ queryKey: ["whiteboard-videos"] });
+      toast.info(
+        video.status === "ready"
+          ? "Loaded cached MP4 render!"
+          : "MP4 render job queued in background.",
+      );
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : "Failed to queue render.");
+    },
+  });
+
+  function updateLocalStoryboard(updater: (prev: WhiteboardStoryboard) => WhiteboardStoryboard) {
+    setDraftStoryboard((prev) => {
+      const next = recomputeStoryboardTiming(updater(prev));
+      delete next.audioUrl;
       return next;
     });
-  };
+    setDirty(true);
+  }
+
+  function moveScene(index: number, delta: -1 | 1) {
+    const target = index + delta;
+    if (target < 0 || target >= draftStoryboard.scenes.length) return;
+    updateLocalStoryboard((prev) => {
+      const nextScenes = [...prev.scenes];
+      const a = nextScenes[index]!;
+      const b = nextScenes[target]!;
+      nextScenes[index] = b;
+      nextScenes[target] = a;
+      return { ...prev, scenes: nextScenes };
+    });
+  }
+
+  function updateSceneField(
+    sceneId: string,
+    patch: Partial<Pick<WhiteboardScene, "title" | "oneIdea" | "narration" | "durationMs">>,
+  ) {
+    updateLocalStoryboard((prev) => ({
+      ...prev,
+      scenes: prev.scenes.map((s) => (s.id === sceneId ? { ...s, ...patch } : s)),
+    }));
+  }
+
+  function updateElementField(
+    sceneId: string,
+    elementId: string,
+    updater: (el: WhiteboardElement) => WhiteboardElement,
+  ) {
+    updateLocalStoryboard((prev) => ({
+      ...prev,
+      scenes: prev.scenes.map((s) =>
+        s.id === sceneId
+          ? { ...s, elements: s.elements.map((e) => (e.id === elementId ? updater(e) : e)) }
+          : s,
+      ),
+    }));
+  }
+
+  const activeScene = useMemo(
+    () =>
+      draftStoryboard.scenes.find((s) => s.id === selectedSceneId) ??
+      draftStoryboard.scenes[0],
+    [draftStoryboard.scenes, selectedSceneId],
+  );
+
+  const claims: FlaggedClaim[] =
+    activeVideo?.flaggedClaims ?? draftStoryboard.flaggedClaims ?? [];
+  const limits = historyQuery.data?.limits;
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 pb-28 pt-6 sm:px-8 sm:pt-8 space-y-8">
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/60 pb-5">
         <div>
-          <div className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-            <Video className="size-3.5" />
-            <span>Motion Studio</span>
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
+              <Film className="h-5 w-5" />
+            </span>
+            <h1 className="text-2xl font-semibold tracking-tight">
+              Whiteboard Video Studio
+            </h1>
+            <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-300">
+              16:9 Landscape · rough.js
+            </span>
           </div>
-          <h1 className="mt-3 font-display text-2xl sm:text-3xl font-bold tracking-tight">
-            Concept Video Studio
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
-            Enter any educational topic, technical system, or study notes to create a bespoke,
-            animated 16:9 visual explainer with synced narration.
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            Generate original 1920x1080 hand-drawn whiteboard videos from any topic, edit every scene, sync real TTS captions, and render MP4.
           </p>
         </div>
-      </div>
 
-      {/* Input & Configuration Panel */}
-      <form
-        onSubmit={handleSubmit}
-        className="rounded-3xl border border-border/80 bg-card/75 p-5 sm:p-6 shadow-soft backdrop-blur-sm space-y-4"
-      >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <input
-            type="text"
-            value={topic}
-            onChange={(e) => setTopic(e.target.value)}
-            placeholder="What concept do you want turned into an animated video?"
-            className="h-11 flex-1 rounded-2xl border border-border/80 bg-background px-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary/60 focus:outline-none"
-          />
-          <Button
-            type="submit"
-            disabled={generate.isPending || topic.trim().length < 2}
-            className="press h-11 gap-2 rounded-2xl px-6 font-semibold shrink-0"
-          >
-            <Sparkles className={`size-4 ${generate.isPending ? "animate-pulse" : ""}`} />
-            <span>{generate.isPending ? "Generating…" : "Generate Video"}</span>
-          </Button>
-        </div>
-
-        {/* Style / Depth Presets */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <div className="flex flex-wrap items-center gap-2">
-            {DEPTH_OPTIONS.map((opt) => {
-              const selected = depth === opt.value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => setDepth(opt.value)}
-                  className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition-all cursor-pointer ${
-                    selected
-                      ? "border-primary/50 bg-primary/15 text-primary shadow-xs"
-                      : "border-border/70 bg-background/60 text-muted-foreground hover:text-foreground"
-                  }`}
-                  title={opt.hint}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setShowAdvanced((v) => !v)}
-            className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-          >
-            <span>{showAdvanced ? "Hide notes & angle" : "Add notes or focus angle"}</span>
-            {showAdvanced ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
-          </button>
-        </div>
-
-        {showAdvanced && (
-          <div className="grid gap-3 pt-2 border-t border-border/50 sm:grid-cols-2">
-            <div>
-              <label className="text-xs font-medium text-muted-foreground">
-                Focus angle (optional)
-              </label>
-              <input
-                type="text"
-                value={focus}
-                onChange={(e) => setFocus(e.target.value)}
-                placeholder="e.g. Compare tradeoffs vs alternatives"
-                className="mt-1.5 h-10 w-full rounded-xl border border-border/80 bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary/60 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground">
-                Reference notes or syllabus points (optional)
-              </label>
-              <textarea
-                rows={2}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Paste key points, definitions, or questions you want visualized..."
-                className="mt-1.5 w-full rounded-xl border border-border/80 bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary/60 focus:outline-none resize-none"
-              />
-            </div>
+        {limits && (
+          <div className="rounded-xl border border-border/70 bg-card/60 px-3.5 py-2 text-xs text-muted-foreground">
+            Daily quota ({limits.isPremium ? "Pro" : "Free"}):{" "}
+            <span className="font-medium text-foreground">
+              {limits.maxGenerationsPerDay} storyboards
+            </span>{" "}
+            ·{" "}
+            <span className="font-medium text-foreground">
+              {limits.maxRendersPerDay} MP4 renders
+            </span>
           </div>
         )}
+      </div>
 
-        {/* Quick Topic Starters */}
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          <span className="text-[11px] font-medium text-muted-foreground">Try:</span>
-          {QUICK_PROMPTS.map((q) => (
-            <button
-              key={q}
-              type="button"
-              onClick={() => {
-                setTopic(q);
-                generate.mutate({ topic: q, focus, depth, notes, force: false });
-              }}
-              disabled={generate.isPending}
-              className="rounded-lg border border-border/60 bg-background/50 px-2.5 py-1 text-xs text-muted-foreground hover:border-primary/40 hover:text-foreground transition-colors cursor-pointer disabled:opacity-50"
-            >
-              {q}
-            </button>
-          ))}
+      {/* Step 1: Topic, Duration, Tone, Language, Voice Form */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!topic.trim()) {
+            toast.error("Please enter a topic first.");
+            return;
+          }
+          generateMutation.mutate();
+        }}
+        className="rounded-2xl border border-border/80 bg-card/50 p-5 shadow-sm"
+      >
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <div className="lg:col-span-6">
+            <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              Topic to Explain
+            </label>
+            <input
+              type="text"
+              value={topic}
+              onChange={(e) => setTopic(e.target.value)}
+              placeholder="e.g. How Database B-Trees Speed Up Lookups"
+              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm outline-none ring-amber-500/40 focus:ring-2"
+            />
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {QUICK_TOPICS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setTopic(preset)}
+                  className="rounded-full border border-border/70 bg-background/70 px-2.5 py-1 text-xs text-muted-foreground transition hover:border-amber-500/50 hover:text-foreground"
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 lg:col-span-6 sm:grid-cols-4">
+            <div>
+              <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                Duration
+              </label>
+              <select
+                value={durationSec}
+                onChange={(e) => setDurationSec(Number(e.target.value))}
+                className="w-full rounded-xl border border-border bg-background px-2.5 py-2.5 text-sm"
+              >
+                {DURATION_OPTIONS.map((d) => (
+                  <option key={d.value} value={d.value}>
+                    {d.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                Tone
+              </label>
+              <select
+                value={tone}
+                onChange={(e) => setTone(e.target.value as WhiteboardTone)}
+                className="w-full rounded-xl border border-border bg-background px-2.5 py-2.5 text-sm"
+              >
+                {TONE_OPTIONS.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                Language
+              </label>
+              <select
+                value={language}
+                onChange={(e) => setLanguage(e.target.value)}
+                className="w-full rounded-xl border border-border bg-background px-2.5 py-2.5 text-sm"
+              >
+                {LANGUAGE_OPTIONS.map((l) => (
+                  <option key={l.value} value={l.value}>
+                    {l.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                Voice
+              </label>
+              <select
+                value={voice}
+                onChange={(e) => setVoice(e.target.value)}
+                className="w-full rounded-xl border border-border bg-background px-2.5 py-2.5 text-sm"
+              >
+                {WHITEBOARD_VOICE_PRESETS.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <input
+            type="text"
+            value={focusNotes}
+            onChange={(e) => setFocusNotes(e.target.value)}
+            placeholder="Optional emphasis (e.g. compare trade-offs cleanly, avoid math formulas)"
+            className="min-w-[260px] flex-1 rounded-xl border border-border bg-background px-3.5 py-2 text-sm outline-none ring-amber-500/40 focus:ring-2"
+          />
+
+          <Button
+            type="submit"
+            disabled={generateMutation.isPending}
+            className="gap-2 rounded-xl bg-amber-500 px-5 text-zinc-950 hover:bg-amber-400"
+          >
+            {generateMutation.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Sparkles className="h-4 w-4" />
+            )}
+            {generateMutation.isPending ? "Generating Storyboard..." : "Generate Fresh Storyboard"}
+          </Button>
         </div>
       </form>
 
-      {/* Main 16:9 Video Stage */}
-      {generate.isPending ? (
-        <section className="rounded-3xl border border-border/80 bg-zinc-950 p-4 shadow-lift">
-          <div className="flex aspect-video w-full flex-col items-center justify-center text-center px-6">
-            <div className="size-10 animate-spin rounded-full border-2 border-amber-400 border-t-transparent" />
-            <p className="mt-4 font-display text-lg font-semibold text-zinc-100">
-              {topic || "Generating Video"}
-            </p>
-            <p className="mt-1 text-xs sm:text-sm text-zinc-400">
-              Researching concept and choreographing topic-adaptive visual simulations…
-            </p>
-          </div>
-        </section>
-      ) : activeVideo ? (
-        <section className="rounded-3xl border border-border/80 bg-card/65 p-4 sm:p-6 shadow-soft">
-          <StudioVideoPlayer
-            videoProps={activeVideo.props}
-            regenerating={generate.isPending}
-            onRegenerate={() =>
-              generate.mutate({
-                topic: activeVideo.topic,
-                focus,
-                depth: activeVideo.depth,
-                notes,
-                force: true,
-              })
-            }
-          />
-        </section>
-      ) : (
-        <div className="rounded-3xl border border-dashed border-border/80 bg-card/40 px-6 py-16 text-center">
-          <Play className="mx-auto size-8 text-primary/70" />
-          <p className="mt-3 font-display text-base font-semibold text-foreground">
-            Your stage is ready
-          </p>
-          <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-            Enter a topic above or click one of the starter concepts to generate your first animated video.
-          </p>
-        </div>
-      )}
+      {/* Main Workspace Grid: Preview + Render Controls (Left) & Scene Editor (Right) */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        <div className="flex flex-col gap-4 xl:col-span-7">
+          <WhiteboardStudioPlayer storyboard={draftStoryboard} />
 
-      {/* Generated History Shelf */}
-      {savedVideos.length > 0 && (
-        <section className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-sm font-bold uppercase tracking-wide text-primary">
-              Recent Studio Videos
-            </h2>
-            <span className="text-xs text-muted-foreground">{savedVideos.length} saved locally</span>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {savedVideos.map((vid) => {
-              const selected = activeVideo?.id === vid.id;
-              const secs = Math.round(vid.props.totalDurationMs / 1000);
-              return (
-                <div
-                  key={vid.id}
-                  onClick={() => setActiveVideo(vid)}
-                  className={`group flex cursor-pointer items-start justify-between gap-3 rounded-2xl border p-4 transition-all ${
-                    selected
-                      ? "border-primary/50 bg-primary/10 shadow-xs"
-                      : "border-border/80 bg-card/70 hover:border-primary/35 hover:bg-card"
-                  }`}
+          {/* Preview & Render Action Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/80 bg-card/60 p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              {activeVideo && dirty && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => saveMutation.mutate(draftStoryboard)}
+                  disabled={saveMutation.isPending}
+                  className="gap-1.5 bg-amber-500 text-zinc-950 hover:bg-amber-400"
                 >
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-display text-sm font-semibold text-foreground">
-                      {vid.props.title}
-                    </p>
-                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                      {vid.topic}
-                    </p>
-                    <div className="mt-2.5 flex items-center gap-3 text-[11px] text-muted-foreground">
-                      <span className="inline-flex items-center gap-1">
-                        <Layers className="size-3 text-primary" />
-                        {vid.props.scenes.length} chapters
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <Clock className="size-3" />
-                        {secs}s
+                  {saveMutation.isPending ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Save className="h-3.5 w-3.5" />
+                  )}
+                  Save Edits
+                </Button>
+              )}
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => ttsMutation.mutate()}
+                disabled={!activeVideo || ttsMutation.isPending}
+                className="gap-1.5"
+              >
+                {ttsMutation.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Volume2 className="h-3.5 w-3.5 text-amber-400" />
+                )}
+                {draftStoryboard.audioUrl ? "Re-Sync Voice" : "Synthesize Voice & Captions"}
+              </Button>
+
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => renderMutation.mutate(false)}
+                disabled={
+                  !activeVideo ||
+                  renderMutation.isPending ||
+                  activeVideo.status === "queued" ||
+                  activeVideo.status === "rendering"
+                }
+                className="gap-1.5"
+              >
+                {renderMutation.isPending ||
+                activeVideo?.status === "queued" ||
+                activeVideo?.status === "rendering" ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Wand2 className="h-3.5 w-3.5" />
+                )}
+                Render MP4
+              </Button>
+            </div>
+
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span>{(draftStoryboard.totalDurationMs / 1000).toFixed(1)}s</span>
+              <span>·</span>
+              <span className="inline-flex items-center gap-1">
+                <Palette className="h-3.5 w-3.5" />
+                {draftStoryboard.palette.map((hex) => (
+                  <span
+                    key={hex}
+                    title={hex}
+                    className="inline-block h-3 w-3 rounded-full border border-white/20"
+                    style={{ backgroundColor: hex }}
+                  />
+                ))}
+              </span>
+            </div>
+          </div>
+
+          {/* Background Render Progress / Retry / Signed Download */}
+          {activeVideo && activeVideo.status !== "draft" && (
+            <div className="rounded-2xl border border-border/80 bg-card/60 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-sm font-medium">
+                  {activeVideo.status === "ready" ? (
+                    <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                  ) : activeVideo.status === "failed" ? (
+                    <AlertTriangle className="h-4 w-4 text-rose-400" />
+                  ) : (
+                    <Loader2 className="h-4 w-4 animate-spin text-amber-400" />
+                  )}
+                  <span className="capitalize">{activeVideo.status}</span>
+                  {(activeVideo.status === "queued" || activeVideo.status === "rendering") && (
+                    <span className="text-xs text-muted-foreground">
+                      ({activeVideo.progress}%)
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {activeVideo.status === "failed" && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => renderMutation.mutate(true)}
+                    >
+                      Retry Render
+                    </Button>
+                  )}
+
+                  {activeVideo.status === "ready" && activeVideo.signedDownloadUrl && (
+                    <a
+                      href={activeVideo.signedDownloadUrl}
+                      download={`${activeVideo.title.replace(/[^a-z0-9-_]+/gi, "_")}.mp4`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-medium text-zinc-950 hover:bg-emerald-400"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Download Private MP4
+                    </a>
+                  )}
+                </div>
+              </div>
+
+              {(activeVideo.status === "queued" || activeVideo.status === "rendering") && (
+                <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full bg-amber-500 transition-all duration-300"
+                    style={{ width: `${Math.max(4, activeVideo.progress)}%` }}
+                  />
+                </div>
+              )}
+
+              {activeVideo.errorMessage && (
+                <p className="mt-2 text-xs text-rose-400">{activeVideo.errorMessage}</p>
+              )}
+            </div>
+          )}
+
+          {/* Flagged Factual Claims Review Banner */}
+          {claims.length > 0 && (
+            <div className="rounded-2xl border border-amber-500/35 bg-amber-500/5 p-4">
+              <div className="flex items-center gap-2 text-sm font-medium text-amber-300">
+                <AlertTriangle className="h-4 w-4" />
+                Factual Claims Flagged for Review ({claims.length})
+              </div>
+              <ul className="mt-2.5 space-y-2 text-xs text-muted-foreground">
+                {claims.map((claim) => (
+                  <li
+                    key={claim.id}
+                    className="rounded-xl border border-border/60 bg-background/60 p-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium text-foreground">{claim.claim}</span>
+                      <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] uppercase text-amber-300">
+                        {claim.confidence}
                       </span>
                     </div>
-                  </div>
+                    <p className="mt-1 text-[11px] text-muted-foreground">{claim.reason}</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
 
-                  <button
-                    type="button"
-                    aria-label="Delete saved video"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDeleteSaved(vid.id);
-                    }}
-                    className="rounded-lg p-1.5 text-muted-foreground opacity-70 sm:opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100"
+        {/* Right Column: Scene List & Inline Storyboard Editor */}
+        <div className="flex flex-col gap-4 xl:col-span-5">
+          <div className="rounded-2xl border border-border/80 bg-card/50 p-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold">
+                Scenes ({draftStoryboard.scenes.length})
+              </h2>
+              <span className="text-xs text-muted-foreground">
+                Click a scene to edit · Reorder anytime
+              </span>
+            </div>
+
+            <div className="mt-3 space-y-2">
+              {draftStoryboard.scenes.map((scene, idx) => {
+                const isSelected = scene.id === activeScene?.id;
+                return (
+                  <div
+                    key={scene.id}
+                    onClick={() => setSelectedSceneId(scene.id)}
+                    className={`cursor-pointer rounded-xl border p-3 transition ${
+                      isSelected
+                        ? "border-amber-500/70 bg-amber-500/10"
+                        : "border-border/70 bg-background/50 hover:border-border"
+                    }`}
                   >
-                    <Trash2 className="size-3.5" />
-                  </button>
-                </div>
-              );
-            })}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-medium">
+                          {idx + 1}. {scene.title}
+                        </div>
+                        <div className="truncate text-xs text-muted-foreground">
+                          {scene.oneIdea}
+                        </div>
+                      </div>
+
+                      <div
+                        className="flex shrink-0 items-center gap-1"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="h-7 w-7"
+                          disabled={idx === 0}
+                          onClick={() => moveScene(idx, -1)}
+                          title="Move scene up"
+                        >
+                          <ArrowUp className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="h-7 w-7"
+                          disabled={idx === draftStoryboard.scenes.length - 1}
+                          onClick={() => moveScene(idx, 1)}
+                          title="Move scene down"
+                        >
+                          <ArrowDown className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        </section>
-      )}
+
+          {/* Inline Editor for Selected Scene */}
+          {activeScene && (
+            <div className="rounded-2xl border border-border/80 bg-card/50 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold">Edit Scene</h3>
+                <span className="text-xs text-muted-foreground">
+                  {(activeScene.durationMs / 1000).toFixed(1)}s
+                </span>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs text-muted-foreground">
+                  Scene Title
+                </label>
+                <input
+                  type="text"
+                  value={activeScene.title}
+                  onChange={(e) =>
+                    updateSceneField(activeScene.id, { title: e.target.value })
+                  }
+                  className="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs text-muted-foreground">
+                  Spoken Narration (drives TTS duration & word captions)
+                </label>
+                <textarea
+                  rows={3}
+                  value={activeScene.narration}
+                  onChange={(e) =>
+                    updateSceneField(activeScene.id, { narration: e.target.value })
+                  }
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={sceneRegenNote[activeScene.id] ?? ""}
+                  onChange={(e) =>
+                    setSceneRegenNote((prev) => ({
+                      ...prev,
+                      [activeScene.id]: e.target.value,
+                    }))
+                  }
+                  placeholder="Optional instruction (e.g. show flow diagram)"
+                  className="flex-1 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={!activeVideo || regenSceneMutation.isPending}
+                  onClick={() => regenSceneMutation.mutate({ sceneId: activeScene.id })}
+                  className="gap-1.5 text-xs"
+                >
+                  {regenSceneMutation.isPending ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  )}
+                  Regenerate Scene
+                </Button>
+              </div>
+
+              <div className="border-t border-border/60 pt-3">
+                <div className="mb-2 text-xs font-medium text-muted-foreground">
+                  On-Screen Elements ({activeScene.elements.length})
+                </div>
+                <div className="space-y-2">
+                  {activeScene.elements.map((el) => (
+                    <div
+                      key={el.id}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/60 px-2.5 py-2 text-xs"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <span className="mr-1.5 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] uppercase">
+                          {el.kind}
+                        </span>
+                        <span className="truncate font-medium">
+                          {elementSummaryLabel(el)}
+                        </span>
+                      </div>
+                      <select
+                        value={el.colorSlot}
+                        onChange={(e) =>
+                          updateElementField(activeScene.id, el.id, (prev) => ({
+                            ...prev,
+                            colorSlot: e.target.value as WhiteboardElement["colorSlot"],
+                          }))
+                        }
+                        className="rounded border border-border bg-background px-1.5 py-0.5 text-[11px]"
+                      >
+                        <option value="chalk">chalk</option>
+                        <option value="accent1">accent1</option>
+                        <option value="accent2">accent2</option>
+                        <option value="accent3">accent3</option>
+                      </select>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* User's Private Whiteboard Library */}
+          {historyQuery.data?.items && historyQuery.data.items.length > 0 && (
+            <div className="rounded-2xl border border-border/80 bg-card/50 p-4">
+              <h3 className="text-sm font-semibold">Your Private Whiteboard Videos</h3>
+              <div className="mt-2.5 space-y-1.5">
+                {historyQuery.data.items.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveVideo(item);
+                      setDraftStoryboard(item.storyboard);
+                      setSelectedSceneId(item.storyboard.scenes[0]?.id ?? "");
+                      setDirty(false);
+                    }}
+                    className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition ${
+                      activeVideo?.id === item.id
+                        ? "border-amber-500/60 bg-amber-500/10"
+                        : "border-border/60 bg-background/40 hover:border-border"
+                    }`}
+                  >
+                    <div className="min-w-0 pr-2">
+                      <div className="truncate font-medium text-foreground">
+                        {item.title}
+                      </div>
+                      <div className="truncate text-[11px] text-muted-foreground">
+                        {item.language.toUpperCase()} · {item.tone}
+                      </div>
+                    </div>
+                    <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[10px] capitalize">
+                      {item.status}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
